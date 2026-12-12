@@ -20,7 +20,7 @@
 ## Що налаштувати перед запуском
 
 - **Заявки.** У `script.js` вписати адресу в `LEAD_ENDPOINT`. Форма шле на неї JSON методом POST, у тому самому форматі, що й форма на ruslanremonty.pl: `name`, `email`, `phone`, `level`, `score`, `course`, `page`, `source`, `utm`, `service`, `timestamp`. Поки адреса порожня, форма нічого не надсилає і прямо про це пише.
-- **Адреса сайту.** Замінити `https://ahrianka.github.io/dele-kurs/` в `index.html`, `404.html`, `robots.txt` і `sitemap.xml`, коли буде відома остаточна адреса.
+- **Адреса сайту.** Замінити `https://ahrianka.github.io/course/` в `index.html`, `404.html`, `robots.txt` і `sitemap.xml`, коли буде відома остаточна адреса.
 - **Заглушки.** Пошта й телефон у підвалі, Regulamin, Polityka prywatności; назва адміністратора даних у `DATA_ADMIN` у `script.js`.
 - **Дати й ціни.** Дати в тексті `index.html`; дата іспиту й дата зміни ціни також у `script.js` (`EXAM_DATE`, `LATE_PRICE_FROM`, `LATE_PRICE`). Відлік до відкритих уроків береться з атрибутів `data-at`, календар із `data-d`.
 
