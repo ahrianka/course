@@ -143,6 +143,30 @@
 
 
   /* ============================================
+     MOBILE MENU — the burger opens the section links under the header
+     ============================================ */
+  var menuToggle = document.getElementById('menu-toggle');
+  var menu = document.getElementById('menu');
+
+  function setMenu(open) {
+    menu.classList.toggle('open', open);
+    menuToggle.setAttribute('aria-expanded', String(open));
+    menuToggle.setAttribute('aria-label', open ? 'Zamknij menu' : 'Otwórz menu');
+  }
+
+  if (menuToggle && menu) {
+    menuToggle.addEventListener('click', function () { setMenu(!menu.classList.contains('open')); });
+    menu.addEventListener('click', function (e) { if (e.target.closest('a')) setMenu(false); });
+    document.addEventListener('click', function (e) {
+      if (menu.classList.contains('open') && !e.target.closest('#header')) setMenu(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && menu.classList.contains('open')) { setMenu(false); menuToggle.focus(); }
+    });
+  }
+
+
+  /* ============================================
      MOBILE STICKY CTA — hidden while the test or the hero buttons are on screen
      ============================================ */
   var heroCta = document.querySelector('.hero .cta');
@@ -238,6 +262,15 @@
     for (var key in (attrs || {})) node.setAttribute(key, attrs[key]);
     if (text !== undefined) node.textContent = text;
     return node;
+  }
+
+  /* The card is short while the test is filled in and long once it is checked.
+     On a phone bring its top back on screen when the step changes. */
+  function keepCardInView() {
+    var top = testCard.getBoundingClientRect().top;
+    if (top >= 70 && top <= window.innerHeight * 0.6) return;
+    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    testCard.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
   }
 
   function paintDots() {
@@ -407,6 +440,7 @@
     phone.addEventListener('input', function () { this.value = this.value.replace(/[^\d+\s]/g, ''); });
 
     if (focus) (document.getElementById('result-title') || document.getElementById('form-title')).focus({ preventScroll: true });
+    keepCardInView();
   }
 
   async function sendLead(payload) {
@@ -494,11 +528,13 @@
     skipBtn.hidden = false;
     skipBtn.textContent = 'Rozwiąż test jeszcze raz';
     document.getElementById('done-title').focus({ preventScroll: true });
+    keepCardInView();
   }
 
   function restart() {
     state = { view: 'quiz', i: 0, answers: [], score: null, level: null };
     renderQuiz(true);
+    keepCardInView();
   }
 
   if (body && skipBtn && backBtn) {
@@ -508,7 +544,7 @@
 
     skipBtn.addEventListener('click', function () {
       if (state.view === 'quiz') renderResult(true, true);
-      else if (state.view === 'form') renderQuiz(true);
+      else if (state.view === 'form') { renderQuiz(true); keepCardInView(); }
       else restart();
     });
 

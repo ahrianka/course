@@ -87,7 +87,7 @@
   <header class="top" id="header">
     <div class="wrap">
       <a class="brand" href="#top">DELE <span>z Hanną</span></a>
-      <nav class="menu" aria-label="Sekcje strony">
+      <nav class="menu" id="menu" aria-label="Sekcje strony">
         <a href="#kursy">Grupy</a>
         <a href="#program">Program</a>
         <a href="#lekcja">Lekcja otwarta</a>
@@ -95,6 +95,7 @@
         <a href="#pytania">Pytania</a>
       </nav>
       <a class="btn small" href="#test" data-go="test">Zrób test poziomu</a>
+      <button type="button" class="burger" id="menu-toggle" aria-expanded="false" aria-controls="menu" aria-label="Otwórz menu"><span class="burger-box" aria-hidden="true"><i></i><i></i><i></i></span></button>
     </div>
   </header>
 
@@ -106,9 +107,9 @@
     <section class="hero" id="hero">
       <div class="wrap">
         <div class="hero-copy">
-          <p class="badge"><span class="live" aria-hidden="true"></span>Zapisy trwają. Start 12 i 14 stycznia 2027</p>
+          <p class="badge"><span class="live" aria-hidden="true"></span><span><span class="roomy">Zapisy trwają. </span>Start 12 i 14 stycznia 2027</span></p>
           <h1>Kurs DELE B1 i B2 online w 18 tygodni</h1>
-          <p class="lead">Zajęcia na żywo w grupach do 10 osób przed DELE, oficjalnym egzaminem z hiszpańskiego. Osobna grupa na B1 i na B2. Cel: wynik APTO 22 maja 2027.</p>
+          <p class="lead">Zajęcia na żywo w grupach do 10 osób przed DELE, oficjalnym egzaminem z hiszpańskiego. <span class="wide">Osobna grupa na B1 i na B2. </span>Cel: wynik APTO 22 maja 2027.</p>
           <ul class="ticks">
             <li>18 spotkań na żywo po 120 minut</li>
             <li>4 egzaminy próbne i każdy tekst sprawdzony</li>
@@ -116,9 +117,8 @@
           </ul>
           <div class="cta">
             <a class="btn" href="#test" data-go="test">Zrób test poziomu</a>
-            <a class="btn ghost" href="#lekcja">Bezpłatna lekcja otwarta</a>
           </div>
-          <p class="under"><span data-price>1490 zł</span><span data-early> przy zapisie do 20 grudnia</span>. Można zapłacić w 4 ratach.</p>
+          <p class="under">Kurs: <span data-price>1490 zł</span><span data-early> przy zapisie do 20 grudnia</span>.<span class="wide"> Można zapłacić w 4 ratach.</span></p>
         </div>
         <div class="hero-photo">
           <p class="hand hello" lang="es"><span>¡Hola! Soy Hanna</span>
