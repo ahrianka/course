@@ -1,8 +1,8 @@
 /* ============================================
    UI Script — DELE course landing page
-   Lightweight vanilla JS: level test that is filled in first and then
-   shown corrected in red pen,
-   lead form, calendar to the exam, small UI touches.
+   Lightweight vanilla JS: sign-up form with a package choice, an optional
+   level test that is filled in first and then shown corrected in red pen,
+   calendar to the exam, small UI touches.
    No build step, no dependencies.
    ============================================ */
 
@@ -16,24 +16,29 @@
      and the page says so. */
   var LEAD_ENDPOINT = '';
   var LEAD_SERVICE = 'Kurs DELE B1 i B2 online';
-  var DATA_ADMIN = '[nazwa administratora danych]';
 
-  /* Dates the page counts from */
+  /* Dates the page counts from. From LATE_PRICE_FROM every price on the page
+     switches to the value in its data-late attribute. */
   var EXAM_DATE = new Date(2027, 4, 22);
   var LATE_PRICE_FROM = new Date(2026, 11, 21);
-  var LATE_PRICE = '1690 zł';
 
   /* ---- DOM References ---- */
   var body = document.getElementById('test-body');
   var progress = document.getElementById('test-progress');
   var intro = document.getElementById('test-intro');
-  var skipBtn = document.getElementById('test-skip');
+  var againBtn = document.getElementById('test-again');
+  var signupLink = document.getElementById('test-signup');
   var backBtn = document.getElementById('test-back');
   var dotsWrap = document.getElementById('test-dots');
   var dots = Array.prototype.slice.call(document.querySelectorAll('#test-dots li'));
   var stickyCta = document.getElementById('sticky-cta');
   var testCard = document.getElementById('test');
   var paper = document.getElementById('paper');
+  var signupCard = document.getElementById('signup-card');
+  var leadForm = document.getElementById('lead-form');
+  var examSelect = document.getElementById('lead-exam');
+  var planSelect = document.getElementById('lead-plan');
+  var testNote = document.getElementById('lead-test');
 
   var now = new Date();
   var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -95,7 +100,7 @@
 
   /* From 21 December the higher price applies */
   if (now >= LATE_PRICE_FROM) {
-    document.querySelectorAll('[data-price]').forEach(function (el) { el.textContent = LATE_PRICE; });
+    document.querySelectorAll('[data-late]').forEach(function (el) { el.textContent = el.getAttribute('data-late'); });
     document.querySelectorAll('[data-early]').forEach(function (el) { el.hidden = true; });
   }
 
@@ -113,33 +118,6 @@
       li.appendChild(em);
     });
   })();
-
-  /* Open lessons: time left (19:00 in Poland is 18:00 UTC in winter) */
-  var lessons = Array.prototype.slice.call(document.querySelectorAll('#lesson-dates li'));
-
-  function paintLessons() {
-    var t = Date.now();
-    var first = true;
-    lessons.forEach(function (li) {
-      var out = li.querySelector('.when');
-      var left = Date.parse(li.getAttribute('data-at')) - t;
-      if (left < -45 * 6e4) { li.classList.add('past'); out.textContent = 'już się odbyła'; return; }
-      if (left <= 0) { out.textContent = 'trwa teraz'; first = false; return; }
-      var d = Math.floor(left / 864e5);
-      var h = Math.floor(left % 864e5 / 36e5);
-      var m = Math.floor(left % 36e5 / 6e4);
-      var days = d ? d + (d === 1 ? ' dzień' : ' dni') : '';
-      out.textContent = first
-        ? 'za ' + (days ? days + ' ' : '') + (h ? h + ' godz. ' : '') + m + ' min'
-        : 'za ' + (days || h + ' godz.');
-      first = false;
-    });
-  }
-
-  if (lessons.length) {
-    paintLessons();
-    setInterval(paintLessons, 30000);
-  }
 
 
   /* ============================================
@@ -167,7 +145,7 @@
 
 
   /* ============================================
-     MOBILE STICKY CTA — hidden while the test or the hero buttons are on screen
+     MOBILE STICKY CTA — hidden while the hero button, the test or the form is on screen
      ============================================ */
   var heroCta = document.querySelector('.hero .cta');
   if (stickyCta && testCard && 'IntersectionObserver' in window) {
@@ -180,6 +158,7 @@
     }, { threshold: 0.15 });
     ctaObserver.observe(testCard);
     if (heroCta) ctaObserver.observe(heroCta);
+    if (signupCard) ctaObserver.observe(signupCard);
   }
 
 
@@ -239,19 +218,18 @@
     return 'A1';
   }
 
-  /* What each result says and which group it leads to.
-     open: true = invitation to the open lesson, false = waiting list. */
+  /* What each result says. exam = the option it picks in the sign-up form. */
   var LOW_LEVEL_TEXT = 'Do egzaminu B1 w maju potrzebujesz jeszcze sporo pracy, a zajęcia są w całości po hiszpańsku. ' +
-    'Zostaw kontakt, a damy znać, jeśli otworzymy grupę na niższym poziomie.';
+    'Zostaw zgłoszenie, a damy znać, jeśli otworzymy grupę na niższym poziomie.';
   var RESULTS = {
-    'B2':  { title: 'Poziom B2', course: 'DELE B2', open: true, verdict: '¡Excelente! Tu grupo: DELE B2.',
-             text: 'Grupa DELE B2 jest dla Ciebie. Możesz od razu zacząć przygotowania do egzaminu.' },
-    'B1+': { title: 'Mocne B1, blisko B2', course: 'DELE B2', open: true, verdict: '¡Muy bien! Tu grupo: DELE B2.',
-             text: 'Grupa DELE B2 jest w Twoim zasięgu. Mówienie sprawdzimy na lekcji otwartej.' },
-    'B1':  { title: 'Poziom B1', course: 'DELE B1', open: true, verdict: '¡Bien! Tu grupo: DELE B1.',
-             text: 'Grupa DELE B1 jest dla Ciebie. W maju zdajesz B1, a B2 zostaje na kolejną sesję.' },
-    'A2':  { title: 'Poziom A2', course: 'lista oczekujących', open: false, verdict: 'Todavía falta un poco. ¡Ánimo!', text: LOW_LEVEL_TEXT },
-    'A1':  { title: 'Poziom A1', course: 'lista oczekujących', open: false, verdict: 'Todavía falta un poco. ¡Ánimo!', text: LOW_LEVEL_TEXT }
+    'B2':  { title: 'Poziom B2', exam: 'DELE B2', cta: 'Zapisz się na kurs DELE B2', verdict: '¡Excelente! Tu nivel: B2.',
+             text: 'Możesz od razu zacząć przygotowania do DELE B2.' },
+    'B1+': { title: 'Mocne B1, blisko B2', exam: 'DELE B2', cta: 'Zapisz się na kurs DELE B2', verdict: '¡Muy bien! Casi B2.',
+             text: 'DELE B2 jest w Twoim zasięgu.' },
+    'B1':  { title: 'Poziom B1', exam: 'DELE B1', cta: 'Zapisz się na kurs DELE B1', verdict: '¡Bien! Tu nivel: B1.',
+             text: 'W maju możesz zdawać DELE B1, a B2 zostaje na kolejną sesję.' },
+    'A2':  { title: 'Poziom A2', exam: 'Jeszcze nie wiem', cta: 'Zostaw zgłoszenie', verdict: 'Todavía falta un poco. ¡Ánimo!', text: LOW_LEVEL_TEXT },
+    'A1':  { title: 'Poziom A1', exam: 'Jeszcze nie wiem', cta: 'Zostaw zgłoszenie', verdict: 'Todavía falta un poco. ¡Ánimo!', text: LOW_LEVEL_TEXT }
   };
 
   var state = { view: 'quiz', i: 0, answers: [], score: null, level: null };
@@ -312,8 +290,8 @@
 
     body.replaceChildren(lines, group);
     backBtn.hidden = state.i === 0;
-    skipBtn.hidden = false;
-    skipBtn.textContent = 'Zapisz się bez testu';
+    againBtn.hidden = true;
+    signupLink.hidden = false;
     if (focus) sentence.focus({ preventScroll: true });
   }
 
@@ -333,7 +311,7 @@
       } else {
         state.score = scoreAnswers(state.answers);
         state.level = levelFor(state.score);
-        renderResult(false, true);
+        renderResult();
       }
     }, 420);
   }
@@ -381,68 +359,59 @@
   /* ============================================
      RESULT + LEAD FORM
      ============================================ */
-  function field(id, label, type, autocomplete, required) {
-    var wrap = el('label', { 'for': id }, label);
-    var attrs = { id: id, name: id, type: type, autocomplete: autocomplete };
-    if (required) attrs.required = '';
-    if (type === 'tel') { attrs.inputmode = 'tel'; attrs.maxlength = '16'; }
-    wrap.append(el('input', attrs));
-    return wrap;
-  }
-
-  function renderResult(skipped, focus) {
-    state.view = skipped ? 'form' : 'result';
+  /* Step 3 — the result: the checked sheet, the level in Polish and a button to the sign-up form.
+     The form is its own block further down the page, because the test is optional. */
+  function renderResult() {
+    state.view = 'result';
     intro.hidden = true;
     dotsWrap.hidden = true;
     backBtn.hidden = true;
-    progress.textContent = skipped ? 'Zapis bez testu' : 'Wynik';
+    signupLink.hidden = true;
+    againBtn.hidden = false;
+    progress.textContent = 'Wynik';
     paintDots();
 
-    var nodes = [];
-    var open = true;
-    if (!skipped) {
-      var result = RESULTS[state.level];
-      open = result.open;
-      nodes.push(
-        checkedSheet(result),
-        el('h3', { 'class': 'level', id: 'result-title', tabindex: '-1' }, result.title),
-        el('p', {}, result.text),
-        el('p', { 'class': 'note' }, 'To krótki test orientacyjny. Sprawdza gramatykę i słownictwo, bez mówienia i pisania.')
-      );
+    var result = RESULTS[state.level];
+    var cta = el('a', { 'class': 'btn', href: '#zapis', id: 'result-cta' }, result.cta);
+    cta.addEventListener('click', function () { leadSource = 'test'; });
+    body.replaceChildren(
+      checkedSheet(result),
+      el('h3', { 'class': 'level', id: 'result-title', tabindex: '-1' }, result.title),
+      el('p', {}, result.text),
+      el('p', { 'class': 'note' }, 'To krótki test orientacyjny. Sprawdza gramatykę i słownictwo, bez mówienia i pisania.'),
+      cta
+    );
+
+    /* The result picks the exam in the form and travels with the lead */
+    if (examSelect && testNote) {
+      examSelect.value = result.exam;
+      testNote.textContent = 'Wynik testu: ' + state.score + '/' + QUESTIONS.length + ' (' + state.level + ').';
+      testNote.hidden = false;
     }
 
-    var form = el('form', { 'class': 'lead-form', id: 'lead-form', novalidate: '' });
-    var consent = el('label', { 'class': 'consent', 'for': 'lead-consent' });
-    consent.append(el('input', { id: 'lead-consent', name: 'lead-consent', type: 'checkbox' }),
-      el('span', {}, 'Zgadzam się na kontakt w sprawie kursu i lekcji otwartej. Administratorem danych jest ' +
-        DATA_ADMIN + '. Szczegóły w polityce prywatności.'));
-    var trap = el('label', { 'class': 'hp', 'aria-hidden': 'true' }, 'Strona');
-    trap.append(el('input', { id: 'lead-site', name: 'lead-site', type: 'text', tabindex: '-1', autocomplete: 'off' }));
-
-    form.append(
-      el('h3', { id: 'form-title', tabindex: '-1' }, open ? 'Zapisz się na bezpłatną lekcję otwartą' : 'Zostaw kontakt'),
-      field('lead-name', 'Imię', 'text', 'given-name', true),
-      field('lead-email', 'E-mail', 'email', 'email', true),
-      field('lead-phone', 'Telefon lub WhatsApp (opcjonalnie)', 'tel', 'tel', false),
-      trap, consent,
-      el('p', { 'class': 'err', id: 'lead-error', role: 'alert' }),
-      el('button', { type: 'submit', 'class': 'btn', id: 'lead-submit' }, open ? 'Zapisz mnie na lekcję otwartą' : 'Zapisz mnie na listę')
-    );
-    form.addEventListener('submit', onSubmit);
-    nodes.push(form);
-
-    body.replaceChildren.apply(body, nodes);
-    skipBtn.hidden = false;
-    skipBtn.textContent = skipped ? 'Wróć do testu' : 'Rozwiąż test jeszcze raz';
-
-    /* Phone: digits, plus sign and spaces only */
-    var phone = document.getElementById('lead-phone');
-    phone.addEventListener('input', function () { this.value = this.value.replace(/[^\d+\s]/g, ''); });
-
-    if (focus) (document.getElementById('result-title') || document.getElementById('form-title')).focus({ preventScroll: true });
+    document.getElementById('result-title').focus({ preventScroll: true });
     keepCardInView();
   }
 
+  function restart() {
+    state = { view: 'quiz', i: 0, answers: [], score: null, level: null };
+    if (testNote) testNote.hidden = true;
+    renderQuiz(true);
+    keepCardInView();
+  }
+
+  if (body && againBtn && backBtn && signupLink) {
+    backBtn.addEventListener('click', function () {
+      if (state.view === 'quiz' && state.i > 0) { state.i--; renderQuiz(true); }
+    });
+    againBtn.addEventListener('click', restart);
+    renderQuiz(false);
+  }
+
+
+  /* ============================================
+     SIGN-UP FORM — its own block; works with or without the test
+     ============================================ */
   async function sendLead(payload) {
     var response = await fetch(LEAD_ENDPOINT, {
       method: 'POST',
@@ -454,6 +423,19 @@
       throw new Error((result && result.error) || 'Lead sending failed');
     }
     return result;
+  }
+
+  function renderDone(email, preview) {
+    var box = el('div', { 'class': 'done', id: 'done', tabindex: '-1' });
+    if (preview) {
+      box.append(el('p', { 'class': 'notice' },
+        'Podgląd strony. Formularz nie jest jeszcze podłączony, więc te dane nie zostały nigdzie wysłane.'));
+    } else {
+      box.append(el('h3', { 'class': 'level' }, 'Zgłoszenie wysłane'),
+        el('p', {}, 'Odpiszemy na adres ' + email + '.'));
+    }
+    leadForm.replaceWith(box);
+    box.focus({ preventScroll: true });
   }
 
   async function onSubmit(e) {
@@ -482,18 +464,19 @@
     if (document.getElementById('lead-site').value) { renderDone(email.value.trim(), false); return; }
     if (!LEAD_ENDPOINT) { renderDone(email.value.trim(), true); return; }
 
-    var tested = state.view === 'result';
+    var tested = state.score !== null;
     var payload = {
       name: name.value.trim(),
       email: email.value.trim(),
       phone: phone.value.trim() || 'Nie podano',
+      exam: examSelect.value,
+      plan: planSelect.value,
       level: tested ? state.level : 'bez testu',
       score: tested ? state.score + '/' + QUESTIONS.length : null,
-      course: tested ? RESULTS[state.level].course : 'bez testu',
       page: window.location.href,
       source: leadSource,
       utm: getUtm(),
-      service: LEAD_SERVICE,
+      service: LEAD_SERVICE + ' / ' + examSelect.value + ' / pakiet: ' + planSelect.value,
       timestamp: getLocalTimestamp()
     };
 
@@ -510,55 +493,23 @@
     }
   }
 
-  function renderDone(email, preview) {
-    state.view = 'done';
-    intro.hidden = true;
-    dotsWrap.hidden = true;
-    backBtn.hidden = true;
-    progress.textContent = preview ? 'Podgląd' : 'Zapisano';
-    var nodes = [];
-    if (preview) {
-      nodes.push(el('p', { 'class': 'notice', id: 'done-title', tabindex: '-1' },
-        'Podgląd strony. Formularz nie jest jeszcze podłączony, więc te dane nie zostały nigdzie wysłane.'));
-    } else {
-      nodes.push(el('h3', { 'class': 'level', id: 'done-title', tabindex: '-1' }, 'Zapisano'),
-        el('p', {}, 'Dalsze informacje wyślemy na adres ' + email + '.'));
-    }
-    body.replaceChildren.apply(body, nodes);
-    skipBtn.hidden = false;
-    skipBtn.textContent = 'Rozwiąż test jeszcze raz';
-    document.getElementById('done-title').focus({ preventScroll: true });
-    keepCardInView();
-  }
+  if (leadForm && examSelect && planSelect) {
+    leadForm.addEventListener('submit', onSubmit);
 
-  function restart() {
-    state = { view: 'quiz', i: 0, answers: [], score: null, level: null };
-    renderQuiz(true);
-    keepCardInView();
-  }
-
-  if (body && skipBtn && backBtn) {
-    backBtn.addEventListener('click', function () {
-      if (state.view === 'quiz' && state.i > 0) { state.i--; renderQuiz(true); }
+    /* Phone: digits, plus sign and spaces only */
+    document.getElementById('lead-phone').addEventListener('input', function () {
+      this.value = this.value.replace(/[^\d+\s]/g, '');
     });
 
-    skipBtn.addEventListener('click', function () {
-      if (state.view === 'quiz') renderResult(true, true);
-      else if (state.view === 'form') { renderQuiz(true); keepCardInView(); }
-      else restart();
-    });
-
-    /* Buttons across the page: data-go="test" starts the test, data-go="form" opens the form */
-    document.querySelectorAll('[data-go]').forEach(function (link) {
+    /* Every link to the form remembers where the visitor came from;
+       the price buttons also pick the package */
+    document.querySelectorAll('a[href="#zapis"]').forEach(function (link) {
       link.addEventListener('click', function () {
         leadSource = resolveSource(link);
-        var target = link.getAttribute('data-go');
-        if (target === 'form' && state.view === 'quiz') renderResult(true, false);
-        if (target === 'test' && state.view !== 'quiz') restart();
+        var plan = link.getAttribute('data-plan');
+        if (plan) planSelect.value = plan;
       });
     });
-
-    renderQuiz(false);
   }
 
 })();
