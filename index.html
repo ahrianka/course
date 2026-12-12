@@ -157,7 +157,7 @@
           <p>Nie wiesz, czy celować w B1, czy w B2? Rozwiąż krótki test. Od razu zobaczysz wynik i dowiesz się, która grupa jest dla Ciebie.</p>
           <ul class="ticks">
             <li>15 pytań, bez rejestracji</li>
-            <li>Po każdym pytaniu widzisz poprawną odpowiedź</li>
+            <li>Na końcu dostajesz swój test z poprawkami lektorki</li>
             <li>Po teście możesz zapisać się na bezpłatną lekcję otwartą</li>
           </ul>
           <p class="hand start" lang="es">Empieza aquí
@@ -166,16 +166,17 @@
         </div>
 
         <div class="sheet" id="test" aria-labelledby="test-title">
+          <span class="tape" aria-hidden="true"></span>
           <div class="sheet-head">
             <h2 id="test-title">Test poziomu</h2>
             <p id="test-progress" aria-live="polite">Pytanie 1 z 15</p>
           </div>
-          <p class="sheet-intro" id="test-intro">15 pytań, około 5 minut. Wybierz słowo, które pasuje do zdania.</p>
+          <p class="sheet-intro" id="test-intro">15 zdań, około 5 minut. Wybierz słowo, które pasuje do zdania. Poprawki zobaczysz na końcu.</p>
           <ol class="dots" id="test-dots" aria-hidden="true">
             <li class="now"></li><li></li><li></li><li></li><li></li><li></li><li></li><li></li><li></li><li></li><li></li><li></li><li></li><li></li><li></li>
           </ol>
           <div id="test-body">
-            <p class="q" id="q-text" lang="es" tabindex="-1">Yo <span class="gap"></span> de Polonia.</p>
+            <div class="lines"><p class="q" id="q-text" lang="es" tabindex="-1"><span class="qn">1.</span> Yo <span class="gap"></span> de Polonia.</p></div>
             <div class="opts" role="group" aria-labelledby="q-text">
               <button type="button" class="opt" aria-pressed="false"><span class="bub" aria-hidden="true">A</span><span class="word" lang="es">soy</span></button>
               <button type="button" class="opt" aria-pressed="false"><span class="bub" aria-hidden="true">B</span><span class="word" lang="es">estoy</span></button>
@@ -184,6 +185,7 @@
             </div>
           </div>
           <div class="test-foot">
+            <button type="button" class="linkbtn" id="test-back" hidden>Poprzednie zdanie</button>
             <button type="button" class="linkbtn" id="test-skip">Zapisz się bez testu</button>
           </div>
           <noscript><p class="notice">Test działa po włączeniu JavaScriptu w przeglądarce.</p></noscript>

@@ -1,6 +1,7 @@
 /* ============================================
    UI Script — DELE course landing page
-   Lightweight vanilla JS: level test with instant feedback,
+   Lightweight vanilla JS: level test that is filled in first and then
+   shown corrected in red pen,
    lead form, calendar to the exam, small UI touches.
    No build step, no dependencies.
    ============================================ */
@@ -27,6 +28,8 @@
   var progress = document.getElementById('test-progress');
   var intro = document.getElementById('test-intro');
   var skipBtn = document.getElementById('test-skip');
+  var backBtn = document.getElementById('test-back');
+  var dotsWrap = document.getElementById('test-dots');
   var dots = Array.prototype.slice.call(document.querySelectorAll('#test-dots li'));
   var stickyCta = document.getElementById('sticky-cta');
   var testCard = document.getElementById('test');
@@ -217,19 +220,18 @@
   var LOW_LEVEL_TEXT = 'Do egzaminu B1 w maju potrzebujesz jeszcze sporo pracy, a zajęcia są w całości po hiszpańsku. ' +
     'Zostaw kontakt, a damy znać, jeśli otworzymy grupę na niższym poziomie.';
   var RESULTS = {
-    'B2':  { title: 'Poziom B2', course: 'DELE B2', open: true,
+    'B2':  { title: 'Poziom B2', course: 'DELE B2', open: true, verdict: '¡Excelente! Tu grupo: DELE B2.',
              text: 'Grupa DELE B2 jest dla Ciebie. Możesz od razu zacząć przygotowania do egzaminu.' },
-    'B1+': { title: 'Mocne B1, blisko B2', course: 'DELE B2', open: true,
+    'B1+': { title: 'Mocne B1, blisko B2', course: 'DELE B2', open: true, verdict: '¡Muy bien! Tu grupo: DELE B2.',
              text: 'Grupa DELE B2 jest w Twoim zasięgu. Mówienie sprawdzimy na lekcji otwartej.' },
-    'B1':  { title: 'Poziom B1', course: 'DELE B1', open: true,
+    'B1':  { title: 'Poziom B1', course: 'DELE B1', open: true, verdict: '¡Bien! Tu grupo: DELE B1.',
              text: 'Grupa DELE B1 jest dla Ciebie. W maju zdajesz B1, a B2 zostaje na kolejną sesję.' },
-    'A2':  { title: 'Poziom A2', course: 'lista oczekujących', open: false, text: LOW_LEVEL_TEXT },
-    'A1':  { title: 'Poziom A1', course: 'lista oczekujących', open: false, text: LOW_LEVEL_TEXT }
+    'A2':  { title: 'Poziom A2', course: 'lista oczekujących', open: false, verdict: 'Todavía falta un poco. ¡Ánimo!', text: LOW_LEVEL_TEXT },
+    'A1':  { title: 'Poziom A1', course: 'lista oczekujących', open: false, verdict: 'Todavía falta un poco. ¡Ánimo!', text: LOW_LEVEL_TEXT }
   };
 
   var state = { view: 'quiz', i: 0, answers: [], score: null, level: null };
   var locked = false;
-  var nextTimer = null;
 
   function el(tag, attrs, text) {
     var node = document.createElement(tag);
@@ -240,90 +242,106 @@
 
   function paintDots() {
     dots.forEach(function (dot, k) {
-      var cls = '';
-      if (state.answers[k] !== undefined) cls = state.answers[k] === QUESTIONS[k].a ? 'ok' : 'bad';
+      var cls = state.answers[k] !== undefined ? 'done' : '';
       if (state.view === 'quiz' && k === state.i) cls += ' now';
       dot.className = cls.trim();
     });
   }
 
+  /* Step 1 — filling in. One sentence at a time on ruled paper; the chosen word
+     is written into the gap in blue pen. Nothing is marked right or wrong yet. */
   function renderQuiz(focus) {
     state.view = 'quiz';
     locked = false;
-    clearTimeout(nextTimer);
     intro.hidden = false;
+    dotsWrap.hidden = false;
     var q = QUESTIONS[state.i];
+    var chosen = state.answers[state.i];
     progress.textContent = 'Pytanie ' + (state.i + 1) + ' z ' + QUESTIONS.length;
     paintDots();
 
+    var lines = el('div', { 'class': 'lines' });
     var sentence = el('p', { 'class': 'q', id: 'q-text', lang: 'es', tabindex: '-1' });
     var parts = q.t.split('____');
     var gap = el('span', { 'class': 'gap' });
-    sentence.append(parts[0], gap, parts[1]);
+    if (chosen !== undefined) { gap.textContent = q.o[chosen]; gap.classList.add('pen-in'); }
+    sentence.append(el('span', { 'class': 'qn' }, (state.i + 1) + '.'), ' ' + parts[0], gap, parts[1]);
+    lines.append(sentence);
 
     var group = el('div', { 'class': 'opts', role: 'group', 'aria-labelledby': 'q-text' });
-    var feedback = el('p', { 'class': 'feedback', role: 'status' });
-    var nextWrap = el('div', { 'class': 'test-next' });
-
     q.o.forEach(function (word, idx) {
-      var btn = el('button', { type: 'button', 'class': 'opt', 'aria-pressed': 'false' });
+      var btn = el('button', { type: 'button', 'class': 'opt', 'aria-pressed': String(chosen === idx) });
       btn.append(el('span', { 'class': 'bub', 'aria-hidden': 'true' }, 'ABCD'[idx]),
         el('span', { 'class': 'word', lang: 'es' }, word));
-      btn.addEventListener('click', function () {
-        choose(idx, { group: group, btn: btn, gap: gap, feedback: feedback, nextWrap: nextWrap });
-      });
+      btn.addEventListener('click', function () { choose(idx, gap, group, btn); });
       group.append(btn);
     });
 
-    body.replaceChildren(sentence, group, feedback, nextWrap);
+    body.replaceChildren(lines, group);
+    backBtn.hidden = state.i === 0;
     skipBtn.hidden = false;
     skipBtn.textContent = 'Zapisz się bez testu';
     if (focus) sentence.focus({ preventScroll: true });
   }
 
-  /* Instant feedback: the right answer turns green and fills the gap;
-     a wrong choice is crossed out and the right one is shown. */
-  function choose(idx, ui) {
+  function choose(idx, gap, group, btn) {
     if (locked) return;
     locked = true;
-    var q = QUESTIONS[state.i];
-    var correct = idx === q.a;
     state.answers[state.i] = idx;
-
-    ui.group.querySelectorAll('.opt').forEach(function (opt, k) {
-      opt.disabled = true;
-      if (k === q.a) opt.classList.add('is-correct');
-    });
-    ui.btn.setAttribute('aria-pressed', 'true');
-    if (!correct) ui.btn.classList.add('is-wrong');
-
-    ui.gap.textContent = q.o[q.a];
-    ui.gap.classList.add('filled');
-    ui.feedback.className = 'feedback ' + (correct ? 'ok' : 'bad');
-    ui.feedback.textContent = correct ? 'Dobrze!' : 'Poprawna odpowiedź: ' + q.o[q.a];
+    group.querySelectorAll('.opt').forEach(function (opt) { opt.setAttribute('aria-pressed', 'false'); });
+    btn.setAttribute('aria-pressed', 'true');
+    gap.textContent = QUESTIONS[state.i].o[idx];
+    gap.classList.add('pen-in');
     paintDots();
-
-    var isLast = state.i === QUESTIONS.length - 1;
-    var nextBtn = el('button', { type: 'button', 'class': 'btn small' }, isLast ? 'Zobacz wynik' : 'Dalej');
-    nextBtn.addEventListener('click', goNext);
-    ui.nextWrap.append(nextBtn);
-
-    /* A correct answer moves on by itself; after a wrong one the visitor reads and taps */
-    if (correct) nextTimer = setTimeout(goNext, 1100);
-    else nextBtn.focus({ preventScroll: true });
+    setTimeout(function () {
+      if (state.i < QUESTIONS.length - 1) {
+        state.i++;
+        renderQuiz(true);
+      } else {
+        state.score = scoreAnswers(state.answers);
+        state.level = levelFor(state.score);
+        renderResult(false, true);
+      }
+    }, 420);
   }
 
-  function goNext() {
-    clearTimeout(nextTimer);
-    if (state.view !== 'quiz' || !locked) return;
-    if (state.i < QUESTIONS.length - 1) {
-      state.i++;
-      renderQuiz(true);
-    } else {
-      state.score = scoreAnswers(state.answers);
-      state.level = levelFor(state.score);
-      renderResult(false, true);
-    }
+  /* Step 2 — the checked sheet. All 15 sentences with the visitor's words in blue pen;
+     a wrong word is crossed out in red with the right one written above, a right one gets a tick. */
+  function penTick() {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'tick');
+    svg.setAttribute('viewBox', '0 0 20 16');
+    svg.setAttribute('aria-hidden', 'true');
+    var path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'M2 9l5 5L18 2');
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function checkedSheet(result) {
+    var sheet = el('div', { 'class': 'checked', lang: 'es' });
+    var lines = el('div', { 'class': 'lines' });
+    QUESTIONS.forEach(function (q, i) {
+      var line = el('p', { 'class': 'cl' });
+      line.style.setProperty('--i', String(i));
+      var parts = q.t.split('____');
+      var chosen = state.answers[i];
+      line.append(el('span', { 'class': 'qn' }, (i + 1) + '.'), ' ' + parts[0]);
+      if (chosen === q.a) {
+        line.append(el('span', { 'class': 'ans' }, q.o[chosen]), penTick());
+      } else {
+        var fix = el('span', { 'class': 'fix' });
+        fix.append(el('del', {}, q.o[chosen]), el('ins', {}, q.o[q.a]));
+        line.append(fix);
+      }
+      line.append(parts[1]);
+      lines.append(line);
+    });
+    var verdict = el('p', { 'class': 'pen verdict test-verdict' });
+    verdict.append(el('span', { 'class': 'grade' }, state.score + '/' + QUESTIONS.length), ' ' + result.verdict);
+    sheet.append(lines, verdict);
+    return sheet;
   }
 
 
@@ -341,8 +359,9 @@
 
   function renderResult(skipped, focus) {
     state.view = skipped ? 'form' : 'result';
-    clearTimeout(nextTimer);
     intro.hidden = true;
+    dotsWrap.hidden = true;
+    backBtn.hidden = true;
     progress.textContent = skipped ? 'Zapis bez testu' : 'Wynik';
     paintDots();
 
@@ -352,7 +371,7 @@
       var result = RESULTS[state.level];
       open = result.open;
       nodes.push(
-        el('p', { 'class': 'score' }, 'Twój wynik: ' + state.score + ' z ' + QUESTIONS.length),
+        checkedSheet(result),
         el('h3', { 'class': 'level', id: 'result-title', tabindex: '-1' }, result.title),
         el('p', {}, result.text),
         el('p', { 'class': 'note' }, 'To krótki test orientacyjny. Sprawdza gramatykę i słownictwo, bez mówienia i pisania.')
@@ -460,6 +479,8 @@
   function renderDone(email, preview) {
     state.view = 'done';
     intro.hidden = true;
+    dotsWrap.hidden = true;
+    backBtn.hidden = true;
     progress.textContent = preview ? 'Podgląd' : 'Zapisano';
     var nodes = [];
     if (preview) {
@@ -480,7 +501,11 @@
     renderQuiz(true);
   }
 
-  if (body && skipBtn) {
+  if (body && skipBtn && backBtn) {
+    backBtn.addEventListener('click', function () {
+      if (state.view === 'quiz' && state.i > 0) { state.i--; renderQuiz(true); }
+    });
+
     skipBtn.addEventListener('click', function () {
       if (state.view === 'quiz') renderResult(true, true);
       else if (state.view === 'form') renderQuiz(true);
