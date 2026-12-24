@@ -15,12 +15,13 @@
      that forwards them to Telegram. Empty = preview mode: nothing is sent
      and the page says so. */
   var LEAD_ENDPOINT = '';
-  var LEAD_SERVICE = 'Kurs DELE B1 i B2 online';
+  var LEAD_SERVICE = 'Kurs DELE B2 online';
 
-  /* Dates the page counts from. From LATE_PRICE_FROM every price on the page
-     switches to the value in its data-late attribute. */
+  /* Exam sat at the end of the course; also sent with every lead. */
+  var EXAM = 'DELE B2';
+
+  /* Date the page counts down to. */
   var EXAM_DATE = new Date(2027, 4, 22);
-  var LATE_PRICE_FROM = new Date(2026, 11, 21);
 
   /* ---- DOM References ---- */
   var body = document.getElementById('test-body');
@@ -36,7 +37,6 @@
   var paper = document.getElementById('paper');
   var signupCard = document.getElementById('signup-card');
   var leadForm = document.getElementById('lead-form');
-  var examSelect = document.getElementById('lead-exam');
   var planSelect = document.getElementById('lead-plan');
   var testNote = document.getElementById('lead-test');
 
@@ -76,7 +76,7 @@
 
 
   /* ============================================
-     CALENDAR — weeks to the exam, price switch, milestones
+     CALENDAR — weeks to the exam, milestones
      ============================================ */
   function daysTo(iso) {
     var p = iso.split('-');
@@ -97,12 +97,6 @@
     var u = document.getElementById('weeks-u');
     if (n && u) { n.textContent = String(weeks); u.textContent = unit; }
   })();
-
-  /* From 21 December the higher price applies */
-  if (now >= LATE_PRICE_FROM) {
-    document.querySelectorAll('[data-late]').forEach(function (el) { el.textContent = el.getAttribute('data-late'); });
-    document.querySelectorAll('[data-early]').forEach(function (el) { el.hidden = true; });
-  }
 
   /* Milestones: dim the past ones, highlight the next one */
   (function paintMilestones() {
@@ -218,18 +212,17 @@
     return 'A1';
   }
 
-  /* What each result says. exam = the option it picks in the sign-up form. */
-  var LOW_LEVEL_TEXT = 'Do egzaminu B1 w maju potrzebujesz jeszcze sporo pracy, a zajęcia są w całości po hiszpańsku. ' +
+  /* What each result says. The course is for people who already have B2. */
+  var LOW_LEVEL_TEXT = 'Ten kurs jest dla osób, które mają już poziom B2, a zajęcia są w całości po hiszpańsku. ' +
     'Zostaw zgłoszenie, a damy znać, jeśli otworzymy grupę na niższym poziomie.';
   var RESULTS = {
-    'B2':  { title: 'Poziom B2', exam: 'DELE B2', cta: 'Zapisz się na kurs DELE B2', verdict: '¡Excelente! Tu nivel: B2.',
+    'B2':  { title: 'Poziom B2', cta: 'Zapisz się na kurs DELE B2', verdict: '¡Excelente! Tu nivel: B2.',
              text: 'Możesz od razu zacząć przygotowania do DELE B2.' },
-    'B1+': { title: 'Mocne B1, blisko B2', exam: 'DELE B2', cta: 'Zapisz się na kurs DELE B2', verdict: '¡Muy bien! Casi B2.',
-             text: 'DELE B2 jest w Twoim zasięgu.' },
-    'B1':  { title: 'Poziom B1', exam: 'DELE B1', cta: 'Zapisz się na kurs DELE B1', verdict: '¡Bien! Tu nivel: B1.',
-             text: 'W maju możesz zdawać DELE B1, a B2 zostaje na kolejną sesję.' },
-    'A2':  { title: 'Poziom A2', exam: 'Jeszcze nie wiem', cta: 'Zostaw zgłoszenie', verdict: 'Todavía falta un poco. ¡Ánimo!', text: LOW_LEVEL_TEXT },
-    'A1':  { title: 'Poziom A1', exam: 'Jeszcze nie wiem', cta: 'Zostaw zgłoszenie', verdict: 'Todavía falta un poco. ¡Ánimo!', text: LOW_LEVEL_TEXT }
+    'B1+': { title: 'Mocne B1, blisko B2', cta: 'Zostaw zgłoszenie', verdict: '¡Muy bien! Casi B2.',
+             text: 'Do B2 brakuje Ci niewiele. Kurs zakłada poziom B2, więc zostaw zgłoszenie, a wspólnie ocenimy, czy to dobry moment.' },
+    'B1':  { title: 'Poziom B1', cta: 'Zostaw zgłoszenie', verdict: '¡Bien! Tu nivel: B1.', text: LOW_LEVEL_TEXT },
+    'A2':  { title: 'Poziom A2', cta: 'Zostaw zgłoszenie', verdict: 'Todavía falta un poco. ¡Ánimo!', text: LOW_LEVEL_TEXT },
+    'A1':  { title: 'Poziom A1', cta: 'Zostaw zgłoszenie', verdict: 'Todavía falta un poco. ¡Ánimo!', text: LOW_LEVEL_TEXT }
   };
 
   var state = { view: 'quiz', i: 0, answers: [], score: null, level: null };
@@ -382,9 +375,8 @@
       cta
     );
 
-    /* The result picks the exam in the form and travels with the lead */
-    if (examSelect && testNote) {
-      examSelect.value = result.exam;
+    /* The result is shown in the form and travels with the lead */
+    if (testNote) {
       testNote.textContent = 'Wynik testu: ' + state.score + '/' + QUESTIONS.length + ' (' + state.level + ').';
       testNote.hidden = false;
     }
@@ -469,14 +461,14 @@
       name: name.value.trim(),
       email: email.value.trim(),
       phone: phone.value.trim() || 'Nie podano',
-      exam: examSelect.value,
+      exam: EXAM,
       plan: planSelect.value,
       level: tested ? state.level : 'bez testu',
       score: tested ? state.score + '/' + QUESTIONS.length : null,
       page: window.location.href,
       source: leadSource,
       utm: getUtm(),
-      service: LEAD_SERVICE + ' / ' + examSelect.value + ' / pakiet: ' + planSelect.value,
+      service: LEAD_SERVICE + ' / pakiet: ' + planSelect.value,
       timestamp: getLocalTimestamp()
     };
 
@@ -493,7 +485,7 @@
     }
   }
 
-  if (leadForm && examSelect && planSelect) {
+  if (leadForm && planSelect) {
     leadForm.addEventListener('submit', onSubmit);
 
     /* Phone: digits, plus sign and spaces only */
