@@ -11,8 +11,8 @@
 
   /* ---- Config ---- */
 
-  /* Address that receives leads as JSON (POST), for example a Cloudflare Worker
-     that forwards them to Telegram. Empty = preview mode: nothing is sent
+  /* Address that receives leads as JSON (POST), for example a Google Apps
+     Script web app that forwards them by e-mail. Empty = preview mode: nothing is sent
      and the page says so. */
   var LEAD_ENDPOINT = '';
   var LEAD_SERVICE = 'Kurs DELE B2 online';
@@ -407,7 +407,8 @@
   async function sendLead(payload) {
     var response = await fetch(LEAD_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      /* text/plain keeps this a simple request: Google Apps Script cannot answer a CORS preflight */
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload)
     });
     var result = await response.json().catch(function () { return {}; });
