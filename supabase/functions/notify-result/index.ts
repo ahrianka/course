@@ -63,7 +63,7 @@ Deno.serve(async (req: Request) => {
 
   const key = Deno.env.get('BREVO_API_KEY'), from = Deno.env.get('MAIL_FROM');
   if (!key || !from) return reply({ off: true });
-  const url = Deno.env.get('SITE_URL') ?? 'https://ahrianka.github.io/course/platforma/';
+  const url = Deno.env.get('SITE_URL') ?? 'https://dogadamos.com/platforma/';
   let sent = 0, failed = 0;
   for (const x of list) {
     try {
