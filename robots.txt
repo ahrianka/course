@@ -2,4 +2,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://ahrianka.github.io/course/sitemap.xml
+Sitemap: https://dogadamos.com/sitemap.xml
