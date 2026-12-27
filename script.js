@@ -21,7 +21,7 @@
   var EXAM = 'DELE B2';
 
   /* Date the page counts down to. */
-  var EXAM_DATE = new Date(2027, 4, 22);
+  var EXAM_DATE = new Date(2027, 3, 2);
 
   /* ---- DOM References ---- */
   var body = document.getElementById('test-body');
