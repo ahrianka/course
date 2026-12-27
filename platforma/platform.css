@@ -5,6 +5,7 @@
 .pf h1{font-size:clamp(26px,5vw,36px)}
 .pf h2{font-size:22px}
 .pf h3{font-size:17px}
+.pf .brand img{display:block;width:144px;height:auto}
 .top-side{display:flex;gap:20px;align-items:center;font-size:14px;font-weight:600}
 .menu-link{color:var(--ink);padding:12px 0}
 .soft{color:var(--soft);font-size:15px}

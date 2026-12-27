@@ -50,6 +50,8 @@ p,ul,ol,dl,figure{margin:0} a{color:var(--red)}
 @media (min-width:700px){.top .wrap{min-height:64px}}
 .brand{padding:8px 0;font-weight:800;font-size:18px;color:var(--ink);text-decoration:none;white-space:nowrap}
 .brand span{font-weight:500;color:var(--soft)}
+.brand img{display:block;width:auto;height:30px}
+@media (min-width:700px){.brand img{height:36px}}
 .menu{display:none;gap:26px;font-weight:500;font-size:15px}
 .menu a{color:var(--ink);text-decoration:none}
 @media (hover:hover){.menu a:hover{color:var(--red)}}
@@ -311,6 +313,7 @@ img.arch{display:block;width:100%;height:auto;object-fit:cover;background:#fff}
 .final .hand{font-size:32px;transform:rotate(-3deg)}
 .final h2{font-size:clamp(26px,6vw,38px);max-width:20ch}
 .foot{background:var(--ink);color:#DCD2CB}
+.foot-logo{display:block;width:190px;height:auto;margin-bottom:6px}
 .foot .wrap{display:grid;gap:10px;padding-top:28px;padding-bottom:36px;font-size:14px}
 .foot a{color:#fff}
 .foot nav{display:flex;flex-wrap:wrap;gap:0 22px}
