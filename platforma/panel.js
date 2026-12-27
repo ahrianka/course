@@ -11,6 +11,7 @@ const oops = e => isCode(e, 'not_teacher') ? 'Цей акаунт не має д
   : isCode(e, 'test_incomplete') ? 'Спершу додайте всі ключі й аудіо.'
   : isCode(e, 'not_graded') ? 'Результат уже опубліковано, тому всі критерії мають бути заповнені.'
   : isCode(e, 'access_code') ? 'Код має містити щонайменше 6 символів.'
+  : isCode(e, 'not confirmed') ? 'Спершу підтвердьте пошту за посиланням із листа.'
   : isCode(e, 'Invalid login') ? 'Пошта або пароль не збігаються.'
   : 'Не вийшло. Перевірте інтернет і спробуйте ще раз.';
 const graded = a => a.scores.escrita.points !== null && a.scores.oral.points !== null;
@@ -49,7 +50,7 @@ function login(msg) {
       const { error } = await sb.auth.signInWithPassword({ email: f.get('email').trim(), password: f.get('pass') });
       if (error) throw error;
       list();
-    }, oops)));
+    }, oops), h('a.linkbtn', { href: './#haslo' }, 'Не пам’ятаю пароля')));
 }
 
 async function list() {

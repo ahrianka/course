@@ -18,6 +18,7 @@
 - `config.js`: адреса й публічний ключ Supabase. Ключ `secret`/`service_role` сюди не вставляти.
 - `supabase/schema.sql`: таблиці, функції й правила доступу. Учень не має прямого доступу до таблиць; бали віддає лише `get_result`, і тільки після публікації.
 - Тексти тестів і ключі лежать у базі, не в репозиторії: він публічний.
+- Реєстрація з підтвердженням пошти. Листи йдуть через власний SMTP, заданий у Supabase (Authentication → Emails), Site URL там само має бути `https://ahrianka.github.io/course/platforma/`. Польські тексти листів: `supabase/emails/`.
 - Викладача додає власник бази: `insert into public.teachers select id from auth.users where email = '...'`.
 - `.github/workflows/keepalive.yml`: двічі на тиждень звертається до бази, щоб безкоштовний проєкт не заснув. GitHub вимикає розклад після 60 днів без змін у репозиторії, тоді його треба ввімкнути в Actions.
 

@@ -18,15 +18,19 @@ const pts = n => String(n).replace('.', ',');
 const oops = e => isCode(e, 'bad_code') ? 'Ten kod nie pasuje. Sprawdź go w wiadomości od lektorki.'
   : isCode(e, 'section_closed') ? 'Czas na tę część już minął.'
   : isCode(e, 'Invalid login') ? 'E-mail albo hasło się nie zgadza.'
+  : isCode(e, 'not confirmed') ? 'Najpierw potwierdź e-mail. Kliknij link w wiadomości od nas.'
+  : isCode(e, 'different from the old') ? 'Nowe hasło musi się różnić od starego.'
+  : isCode(e, 'reauthentication') || isCode(e, 'urrent password') ? 'Ze względów bezpieczeństwa wyloguj się i użyj opcji „Nie pamiętam hasła”.'
   : isCode(e, 'already registered') ? 'To konto już istnieje. Zaloguj się.'
   : isCode(e, 'Password should') || isCode(e, 'weak') ? 'Hasło jest za słabe. Użyj co najmniej 8 znaków.'
-  : isCode(e, 'rate limit') ? 'Za dużo prób. Odczekaj chwilę i spróbuj ponownie.'
+  : isCode(e, 'rate limit') || isCode(e, 'security purposes') ? 'Za dużo prób. Odczekaj chwilę i spróbuj ponownie.'
   : 'Coś poszło nie tak. Sprawdź internet i spróbuj ponownie.';
 
 // ---------- вхід ----------
-function auth(mode) {
+const PAGE = location.href.split('#')[0];
+function auth(mode, note) {
   const signup = mode === 'signup';
-  show(h('section.auth', h('h1', signup ? 'Załóż konto' : 'Zaloguj się'),
+  show(h('section.auth', h('h1', signup ? 'Załóż konto' : 'Zaloguj się'), note && h('p.notice', note),
     h('p.soft', signup ? 'Konto jest potrzebne, żeby zapisać Twoje odpowiedzi i pokazać wynik.' : 'Tu rozwiązujesz test i sprawdzasz wynik.'),
     form([
       signup && field('Imię i nazwisko', { name: 'name', type: 'text', required: true, maxlength: 120, autocomplete: 'name' }),
@@ -36,43 +40,57 @@ function auth(mode) {
     ], signup ? 'Załóż konto' : 'Zaloguj się', async f => {
       const email = f.get('email').trim(), password = f.get('pass');
       const { data, error } = signup
-        ? await sb.auth.signUp({ email, password, options: { data: { full_name: f.get('name').trim() }, emailRedirectTo: location.href.split('#')[0] } })
+        ? await sb.auth.signUp({ email, password, options: { data: { full_name: f.get('name').trim() }, emailRedirectTo: PAGE } })
         : await sb.auth.signInWithPassword({ email, password });
+      if (error && isCode(error, 'not confirmed')) return confirmEmail(email, 'To konto czeka na potwierdzenie adresu e-mail.');
       if (error) throw error;
-      if (!data.session) return show(h('section.auth', h('h1', 'Sprawdź pocztę'), h('p', 'Wysłaliśmy link na ' + email + '. Kliknij go, żeby potwierdzić konto.')));
+      // Для вже зайнятої адреси Supabase не дає помилки, а повертає користувача без способів входу.
+      if (signup && data.user && data.user.identities && !data.user.identities.length) throw new Error('already registered');
+      if (!data.session) return confirmEmail(email, 'Wysłaliśmy wiadomość na ' + email + '.');
       home();
     }, oops),
     h('button.linkbtn', { type: 'button', onclick: () => auth(signup ? 'login' : 'signup') }, signup ? 'Mam już konto' : 'Nie mam konta'),
-    !signup && (cfg.passwordReset
-      ? h('button.linkbtn', { type: 'button', onclick: forgot }, 'Nie pamiętam hasła')
-      : h('p.soft', 'Nie pamiętasz hasła? Napisz do lektorki.'))));
+    !signup && h('button.linkbtn', { type: 'button', onclick: () => forgot() }, 'Nie pamiętam hasła')));
 }
-function forgot() {
-  show(h('section.auth', h('h1', 'Nowe hasło'), form([field('E-mail', { name: 'email', type: 'email', required: true })], 'Wyślij link', async f => {
-    const { error } = await sb.auth.resetPasswordForEmail(f.get('email').trim(), { redirectTo: location.href.split('#')[0] });
-    if (error) throw error;
-    show(h('section.auth', h('h1', 'Sprawdź pocztę'), h('p', 'Jeśli konto istnieje, link do zmiany hasła już do Ciebie idzie.')));
-  }, oops)));
+function confirmEmail(email, text) {
+  show(h('section.auth', h('h1', 'Potwierdź e-mail'), h('p', text + ' Kliknij link w wiadomości, a wrócisz tutaj i zaczniesz.'),
+    h('p.soft', 'Nie ma wiadomości? Sprawdź folder ze spamem albo wyślij ją jeszcze raz.'),
+    form([], 'Wyślij ponownie', async () => {
+      const { error } = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: PAGE } });
+      if (error) throw error;
+      confirmEmail(email, 'Wysłaliśmy nową wiadomość na ' + email + '.');
+    }, oops),
+    h('button.linkbtn', { type: 'button', onclick: () => auth('login') }, 'Wróć do logowania')));
 }
-function newPassword() {
+function forgot(note) {
+  show(h('section.auth', h('h1', 'Nie pamiętam hasła'), note && h('p.notice', note), h('p.soft', 'Podaj e-mail z konta. Wyślemy link do ustawienia nowego hasła.'),
+    form([field('E-mail', { name: 'email', type: 'email', required: true, autocomplete: 'email' })], 'Wyślij link', async f => {
+      const { error } = await sb.auth.resetPasswordForEmail(f.get('email').trim(), { redirectTo: PAGE });
+      if (error) throw error;
+      show(h('section.auth', h('h1', 'Sprawdź pocztę'), h('p', 'Jeśli mamy konto z tym adresem, link do zmiany hasła jest już w drodze. Zajrzyj też do spamu.'),
+        h('button.linkbtn', { type: 'button', onclick: () => auth('login') }, 'Wróć do logowania')));
+    }, oops), h('button.linkbtn', { type: 'button', onclick: () => auth('login') }, 'Wróć do logowania')));
+}
+function newPassword(back) {
   show(h('section.auth', h('h1', 'Ustaw nowe hasło'), form([field('Nowe hasło (co najmniej 8 znaków)', { name: 'pass', type: 'password', required: true, minlength: 8, autocomplete: 'new-password' })], 'Zapisz hasło', async f => {
     const { error } = await sb.auth.updateUser({ password: f.get('pass') });
     if (error) throw error;
-    home();
-  }, oops)));
+    home('Hasło zmienione.');
+  }, oops), back && h('button.linkbtn', { type: 'button', onclick: () => home() }, 'Wróć')));
 }
 
 // ---------- головна ----------
-async function home() {
+async function home(note) {
   history.replaceState(null, '', location.pathname);
   document.getElementById('logout').hidden = false;
   let d;
   try { d = await rpc('my_home'); }
-  catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: home }, 'Spróbuj ponownie')); }
+  catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, 'Spróbuj ponownie')); }
   const offset = Date.parse(d.now) - Date.now();
-  show(h('h1', d.name ? 'Cześć, ' + d.name.split(' ')[0] + '!' : 'Cześć!'),
+  show(h('h1', d.name ? 'Cześć, ' + d.name.split(' ')[0] + '!' : 'Cześć!'), typeof note === 'string' && h('p.notice', note),
     d.is_teacher && h('p', h('a', { href: 'panel.html' }, 'Перейти до панелі викладача')),
-    d.tests.length ? d.tests.map(t => testCard(t, offset)) : h('p.notice', 'Nie ma teraz otwartego testu. Damy znać, kiedy się pojawi.'));
+    d.tests.length ? d.tests.map(t => testCard(t, offset)) : h('p.notice', 'Nie ma teraz otwartego testu. Damy znać, kiedy się pojawi.'),
+    h('button.linkbtn', { onclick: () => newPassword(true) }, 'Zmień hasło'));
 }
 function testCard(t, offset) {
   const a = t.attempt;
@@ -100,7 +118,7 @@ function confirmStart(id, s, min) {
   show(h('section.card.narrow', h('h1', NAMES[s]), h('p', ABOUT[s] + '.'),
     h('p', 'Masz ' + min + ' minut. Zegar rusza od razu i liczy czas także po zamknięciu strony. Odpowiedzi zapisują się same.'),
     s !== 'lectura' && soundCheck(s === 'oral'),
-    h('div.cta', h('button.btn', { onclick: ev => { ev.target.disabled = true; open(id, s); } }, 'Zaczynam'), h('button.btn.ghost', { onclick: home }, 'Jeszcze nie'))));
+    h('div.cta', h('button.btn', { onclick: ev => { ev.target.disabled = true; open(id, s); } }, 'Zaczynam'), h('button.btn.ghost', { onclick: () => home() }, 'Jeszcze nie'))));
 }
 // Перевірка звуку до старту годинника.
 function soundCheck(mic) {
@@ -141,7 +159,7 @@ function soundCheck(mic) {
 async function open(id, s) {
   let d;
   try { d = await rpc('start_section', { p_attempt: id, p_section: s }); }
-  catch (e) { show(h('section.card.narrow', h('p.notice', oops(e)), h('button.btn', { onclick: home }, 'Wróć'))); return; }
+  catch (e) { show(h('section.card.narrow', h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, 'Wróć'))); return; }
   const offset = Date.parse(d.now) - Date.now(), end = Date.parse(d.deadline);
   const left = () => (end - Date.now() - offset) / 1000;
   const S = { id, s, test: d.test, c: d.content, answers: d.answers, plays: d.plays, busy: false, stop: [] };
@@ -331,7 +349,7 @@ function recorder(S) {
 // ---------- результат ----------
 async function result(id) {
   let r;
-  try { r = await rpc('get_result', { p_attempt: id }); } catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: home }, 'Wróć')); }
+  try { r = await rpc('get_result', { p_attempt: id }); } catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, 'Wróć')); }
   if (!r) return home();
   const x = r.scores, g1 = +(x.lectura.points + x.escrita.points).toFixed(2), g2 = +(x.auditiva.points + x.oral.points).toFixed(2);
   const group = (name, v) => h('div.group', h('p', name), h('p', h('b', pts(v)), ' / 50'), h('div.meter.pass' + (v >= 30 ? '.ok' : ''), h('i', { style: 'width:' + v * 2 + '%' })), h('p.soft', v >= 30 ? 'Powyżej progu 30 punktów' : 'Do progu brakuje ' + pts(+(30 - v).toFixed(2)) + ' pkt'));
@@ -339,7 +357,7 @@ async function result(id) {
   const marks = s => h('ol.marks', Object.entries(r.marks[s]).sort((a, b) => a[0] - b[0]).map(([n, m]) =>
     h('li' + (m.ok ? '.ok' : '.no'), h('b', n), h('span', m.answer || 'brak'), h('span', m.ok ? 'dobrze' : 'źle'))));
   const part = (s, ...kids) => h('section.card', h('div.part-head', h('h2', NAMES[s]), h('p', h('b', pts(x[s].points)), ' / 25')), kids);
-  show(h('button.linkbtn', { onclick: home }, 'Wróć do testów'), h('h1', 'Twój wynik'), h('p.soft', r.title),
+  show(h('button.linkbtn', { onclick: () => home() }, 'Wróć do testów'), h('h1', 'Twój wynik'), h('p.soft', r.title),
     h('section.card.total', h('p.sum', pts(x.total), h('span', ' / 100')), h('div.groups', group('Czytanie i pisanie', g1), group('Słuchanie i mówienie', g2)),
       h('p.soft', 'Na egzaminie DELE trzeba mieć co najmniej 30 punktów w każdej z tych dwóch grup. To krótki test, więc wynik jest orientacyjny.')),
     part('lectura', h('p', 'Dobre odpowiedzi: ' + x.lectura.correct + ' z ' + x.lectura.total), marks('lectura')),
@@ -356,9 +374,14 @@ async function result(id) {
   out.textContent = 'Wyloguj się';
   out.onclick = async () => { if (!leave()) return; await sb.auth.signOut(); out.hidden = true; auth('login'); };
   document.querySelector('.brand').onclick = ev => { ev.preventDefault(); if (!out.hidden && leave()) home(); };
-  let recovery = false;
-  sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') { recovery = true; newPassword(); } });
   const { data } = await sb.auth.getSession();
-  if (recovery) return;
-  data.session ? home() : auth('login');
+  if (arrived.has('error')) {
+    history.replaceState(null, '', location.pathname);
+    return auth('login', 'Ten link wygasł albo był już użyty. Zaloguj się lub poproś o nowy.');
+  }
+  if (arrived.has('haslo')) { history.replaceState(null, '', location.pathname); return forgot(); }
+  if (!data.session) return auth('login');
+  document.getElementById('logout').hidden = false;
+  if (arrived.get('type') === 'recovery') return newPassword();
+  home(arrived.get('type') === 'signup' ? 'E-mail potwierdzony. Konto jest gotowe.' : '');
 })();

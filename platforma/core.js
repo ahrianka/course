@@ -1,6 +1,8 @@
 // Спільне для кабінету учня і панелі викладача: клієнт Supabase, побудова DOM, форма входу.
 'use strict';
 const cfg = window.PLATFORM;
+// Лист повертає людину з даними в адресі. Читаємо їх до створення клієнта, бо він адресу очищає.
+const arrived = new URLSearchParams(location.hash.slice(1));
 const sb = cfg.url ? supabase.createClient(cfg.url, cfg.key) : null;
 const app = document.getElementById('app');
 const SECTIONS = ['lectura', 'auditiva', 'escrita', 'oral'];
