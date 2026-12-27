@@ -221,7 +221,9 @@ async function open(id, s) {
   const counts = () => { if (panes.length > 1) S.c.tasks.forEach((t, i) => {
     const q = allQuestions({ tasks: [t] }); tabs.children[i].lastChild.textContent = q.filter(x => S.answers[x.n]).length + '/' + q.length; }); };
   document.body.classList.add('exam');
+  underlineButton(S);
   show(h('div.exambar', h('div', h('b', { lang: 'es' }, ES[s]), saved), time), tabs, panes,
+    s === 'lectura' && h('p.soft', 'Zaznacz słowa w tekście, żeby je podkreślić. Kliknij podkreślenie, żeby je usunąć.'),
     s !== 'oral' && h('div.examfoot', panes.length > 1 && h('button.btn.ghost', { onclick: () => { const i = panes.findIndex(p => !p.hidden); pick((i + 1) % panes.length); } }, 'Następne zadanie'),
       h('button.btn', { onclick: () => finish(false) }, 'Zakończ część')), ask);
   counts(); if (panes.length > 1) pick(0); else window.scrollTo(0, 0);
@@ -235,7 +237,11 @@ async function open(id, s) {
 
 function task(S, t, i) {
   const left = [], right = [];
-  t.blocks.forEach(b => (['text', 'list', 'bullets'].includes(b.t) ? left : right).push(block(S, b, i)));
+  t.blocks.forEach((b, j) => {
+    const node = block(S, b, i);
+    if (node.classList && node.classList.contains('reading')) underline(S, node, i + '-' + j);
+    (['text', 'list', 'bullets'].includes(b.t) ? left : right).push(node);
+  });
   if (t.track) right.unshift(player(S, t.track));
   if (S.s === 'oral') right.push(recorder(S));
   return h('section.task', { lang: 'es' }, h('h2', t.title), h('p.intro', t.intro),
@@ -266,6 +272,82 @@ function block(S, b, i) {
         h('label.write', 'Su carta', h('textarea', { rows: 14, maxlength: 8000, spellcheck: 'false', autocorrect: 'off', autocapitalize: 'sentences', value: S.answers.text || '', oninput: ev => { S.set('text', ev.target.value); upd(ev.target.value); } })), count];
     }
   }
+}
+
+// ---------- підкреслення в текстах ----------
+// Зберігаємо позиції символів у тексті блоку разом з відповідями. На бали вони не впливають.
+const textNodes = root => {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode: n => n.nodeType === 3 ? NodeFilter.FILTER_ACCEPT : n.matches('.gapbox') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP });
+  const out = []; let at = 0;
+  while (w.nextNode()) { out.push([w.currentNode, at]); at += w.currentNode.length; }
+  return out;
+};
+function underline(S, root, id) {
+  root.dataset.ink = id;
+  const draw = () => {
+    root.querySelectorAll('mark').forEach(m => m.replaceWith(...m.childNodes));
+    root.normalize();
+    for (const [from, to] of (S.answers.marks || {})[id] || []) for (const [n, at] of textNodes(root)) {
+      const a = Math.max(from - at, 0), b = Math.min(to - at, n.length);
+      if (a >= b || !n.data.slice(a, b).trim()) continue;
+      const part = a ? n.splitText(a) : n;
+      if (b - a < part.length) part.splitText(b - a);
+      const m = h('mark'); part.replaceWith(m); m.append(part); m.dataset.from = from;
+    }
+  };
+  root.ink = {
+    toggle(from, to) {
+      const old = (S.answers.marks || {})[id] || [];
+      const inside = old.some(([a, b]) => a <= from && b >= to);
+      // Виділене всередині підкресленого знімає його, інакше зливаємо з сусідніми.
+      const next = inside ? old.flatMap(([a, b]) => a <= from && b >= to ? [[a, from], [to, b]].filter(([x, y]) => x < y) : [[a, b]])
+        : [...old.filter(([a, b]) => b < from || a > to), old.filter(([a, b]) => b >= from && a <= to).reduce(([x, y], [a, b]) => [Math.min(x, a), Math.max(y, b)], [from, to])];
+      S.set('marks', { ...S.answers.marks, [id]: next.sort((a, b) => a[0] - b[0]) });
+      draw();
+    }
+  };
+  root.addEventListener('click', ev => {
+    const m = ev.target.closest('mark');
+    if (!m || !getSelection().isCollapsed) return;
+    const r = S.answers.marks[id].find(x => x[0] === +m.dataset.from);
+    if (r) root.ink.toggle(r[0], r[1]);
+  });
+  draw();
+}
+// Межі виділення в символах блоку, без пробілів по краях.
+function picked() {
+  const sel = getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) return null;
+  const r = sel.getRangeAt(0), base = r.commonAncestorContainer;
+  const el = base.nodeType === 1 ? base : base.parentElement;
+  const root = el && el.closest('[data-ink]');
+  if (!root) return null;
+  let from = null, to = null, text = '';
+  for (const [n, at] of textNodes(root)) {
+    if (!r.intersectsNode(n)) continue;
+    const a = n === r.startContainer ? r.startOffset : 0, b = n === r.endContainer ? r.endOffset : n.length;
+    if (a >= b) continue;
+    if (from === null) from = at + a;
+    to = at + b; text += n.data.slice(a, b);
+  }
+  if (from === null || !text.trim()) return null;
+  return { root, from: from + text.length - text.trimStart().length, to: to - (text.length - text.trimEnd().length), box: r.getBoundingClientRect() };
+}
+function underlineButton(S) {
+  const btn = h('button.btn.small.inkbtn', { type: 'button', hidden: true, onpointerdown: ev => ev.preventDefault() }, 'Podkreśl');
+  let p = null;
+  const place = () => {
+    p = picked(); btn.hidden = !p; if (!p) return;
+    const had = (S.answers.marks || {})[p.root.dataset.ink] || [];
+    btn.textContent = had.some(([a, b]) => a <= p.from && b >= p.to) ? 'Usuń podkreślenie' : 'Podkreśl';
+    btn.style.top = Math.max(70, Math.min(innerHeight - 60, p.box.bottom + 10)) + 'px';
+    btn.style.left = Math.max(10, Math.min(innerWidth - btn.offsetWidth - 10, p.box.left)) + 'px';
+  };
+  btn.onclick = () => { if (p) p.root.ink.toggle(p.from, p.to); getSelection().removeAllRanges(); btn.hidden = true; };
+  document.addEventListener('selectionchange', place); addEventListener('scroll', place, { passive: true });
+  document.body.append(btn);
+  S.stop.push(() => { btn.remove(); document.removeEventListener('selectionchange', place); removeEventListener('scroll', place); });
 }
 
 // Запис слухають максимум двічі, без паузи й перемотування. Лічильник веде сервер.

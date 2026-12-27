@@ -77,6 +77,9 @@
 .ask::backdrop{background:rgba(34,28,26,.45)}
 .ask .cta{margin-top:18px}
 
+.reading mark{color:inherit;background:var(--sun-tint);text-decoration:underline 2px var(--red);text-underline-offset:4px;cursor:pointer}
+.inkbtn{position:fixed;z-index:30}
+
 /* Результат */
 .part-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 20px}
 .part-head p b{font-size:26px}
