@@ -89,7 +89,7 @@ async function home(note) {
   const offset = Date.parse(d.now) - Date.now();
   show(h('h1', d.name ? 'Cześć, ' + d.name.split(' ')[0] + '!' : 'Cześć!'), typeof note === 'string' && h('p.notice', note),
     d.is_teacher && h('p', h('a', { href: 'panel.html' }, 'Перейти до панелі викладача')),
-    d.tests.length ? d.tests.map(t => testCard(t, offset)) : h('p.notice', 'Nie ma teraz otwartego testu. Damy znać, kiedy się pojawi.'),
+    d.tests.length ? d.tests.map(t => testCard(t, offset)) : h('p.notice', 'Nie masz jeszcze testu. Pojawi się tutaj, gdy lektorka go przydzieli.'),
     h('button.linkbtn', { onclick: () => newPassword(true) }, 'Zmień hasło'));
 }
 function testCard(t, offset) {
@@ -99,11 +99,10 @@ function testCard(t, offset) {
     h('p', 'Złe odpowiedzi nie odejmują punktów, więc odpowiedz na wszystko.'),
     form([field('Kod dostępu od lektorki', { name: 'code', type: 'text', required: true, autocomplete: 'off', autocapitalize: 'characters' })], 'Otwórz test',
       async f => { await rpc('start_attempt', { p_test: t.id, p_code: f.get('code') }); home(); }, oops));
-  const wordsBtn = a.sections.lectura && a.sections.lectura.finished && h('button.linkbtn', { onclick: () => wordList(a.id) }, 'Podkreślone słowa');
   if (a.status === 'published') return h('section.card', h('h2', t.title), h('p', 'Test jest sprawdzony.'),
-    h('button.btn', { onclick: () => result(a.id) }, 'Zobacz wynik'), wordsBtn);
+    h('button.btn', { onclick: () => result(a.id) }, 'Zobacz wynik'));
   if (a.status === 'submitted') return h('section.card', h('h2', t.title), h('p.state', 'Test wysłany, czeka na sprawdzenie'),
-    h('p', 'Lektorka sprawdza pisanie i mówienie. Punkty za wszystkie cztery części zobaczysz tutaj razem, gdy skończy.'), wordsBtn);
+    h('p', 'Lektorka sprawdza pisanie i mówienie. Punkty za wszystkie cztery części zobaczysz tutaj razem, gdy skończy.'));
   const done = SECTIONS.filter(s => a.sections[s] && a.sections[s].finished).length;
   return h('section.card', h('h2', t.title), h('p.soft', 'Ukończone części: ' + done + ' z 4'),
     h('ol.sections', SECTIONS.map(s => {
@@ -113,24 +112,7 @@ function testCard(t, offset) {
         st && st.finished ? h('span.state', 'Gotowe')
           : h('button.btn.small', { onclick: () => st ? open(a.id, s) : confirmStart(a.id, s, t.minutes[s]) },
             st ? 'Wróć (' + clock(left) + ')' : 'Zacznij, ' + t.minutes[s] + ' min'));
-    })), wordsBtn);
-}
-async function wordList(id) {
-  let list;
-  try { list = await rpc('my_words', { p_attempt: id }); } catch (e) { return home(oops(e)); }
-  const save = (name, type, text) => {
-    const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name });
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
-  const cell = x => '"' + String(x || '').replace(/"/g, '""') + '"';
-  show(h('button.linkbtn', { onclick: () => home() }, 'Wróć do testów'), h('h1', 'Podkreślone słowa'),
-    list.length ? [h('div.cta',
-      // Середник і BOM: польський Excel інакше ламає колонки й літери.
-      h('button.btn', { onclick: () => save('slowka.csv', 'text/csv;charset=utf-8', '\ufeff' + [['słowo', 'zdanie'], ...list.map(x => [x.w, x.s])].map(r => r.map(cell).join(';')).join('\r\n')) }, 'Pobierz CSV'),
-      h('button.btn.ghost', { onclick: () => save('slowka.txt', 'text/plain;charset=utf-8', '\ufeff' + list.map(x => x.w).join('\r\n')) }, 'Pobierz TXT')),
-      h('p.soft', 'W pliku CSV jest też zdanie, z którego pochodzi słowo. TXT to sama lista.'),
-      h('ul.card.words', { lang: 'es' }, list.map(x => h('li', h('b', x.w), x.s && h('span.soft', x.s))))]
-      : h('p.notice', 'Nie ma podkreślonych słów. Podkreślisz je w tekstach podczas części „Czytanie”.'));
+    })));
 }
 function confirmStart(id, s, min) {
   show(h('section.card.narrow', h('h1', NAMES[s]), h('p', ABOUT[s] + '.'),
@@ -241,7 +223,7 @@ async function open(id, s) {
   document.body.classList.add('exam');
   underlineButton(S);
   show(h('div.exambar', h('div', h('b', { lang: 'es' }, ES[s]), saved), time), tabs, panes,
-    s === 'lectura' && h('p.soft', 'Zaznacz słowa w tekście, żeby je podkreślić. Kliknij podkreślenie, żeby je usunąć. Po tej części pobierzesz listę słów.'),
+    s === 'lectura' && h('p.soft', 'Zaznacz słowa w tekście, żeby je podkreślić. Kliknij podkreślenie, żeby je usunąć.'),
     s !== 'oral' && h('div.examfoot', panes.length > 1 && h('button.btn.ghost', { onclick: () => { const i = panes.findIndex(p => !p.hidden); pick((i + 1) % panes.length); } }, 'Następne zadanie'),
       h('button.btn', { onclick: () => finish(false) }, 'Zakończ część')), ask);
   counts(); if (panes.length > 1) pick(0); else window.scrollTo(0, 0);

@@ -21,6 +21,7 @@ create table if not exists public.tests (
   is_open boolean not null default false,
   created_at timestamptz not null default now()
 );
+alter table public.tests add column if not exists is_hidden boolean not null default false;
 create table if not exists public.test_secrets (
   test_id text primary key references public.tests(id) on delete cascade,
   access_code text not null check (length(access_code) >= 6),
@@ -318,11 +319,12 @@ begin
   end loop;
   return coalesce((select jsonb_agg(jsonb_build_object(
       'id', a.id, 'name', p.full_name, 'email', p.email, 'test', t.title, 'status', a.status,
+      'started', exists (select 1 from public.attempt_sections s where s.attempt_id = a.id),
       'created_at', a.created_at, 'submitted_at', a.submitted_at,
       'done', (select count(*) from public.attempt_sections s where s.attempt_id = a.id and s.finished_at is not null),
       'scores', private.scores(a.id)) order by a.created_at desc)
     from public.attempts a join public.profiles p on p.id = a.user_id
-    join public.tests t on t.id = a.test_id), '[]');
+    join public.tests t on t.id = a.test_id where not t.is_hidden), '[]');
 end $$;
 
 create or replace function public.t_attempt(p_attempt uuid) returns jsonb
@@ -414,7 +416,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_teacher();
   return coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'content', t.content,
-      'is_open', t.is_open, 'access_code', x.access_code, 'keys', x.keys, 'missing', private.missing(t.id))
+      'is_open', t.is_open, 'is_hidden', t.is_hidden, 'access_code', x.access_code, 'keys', x.keys, 'missing', private.missing(t.id))
       order by t.created_at)
     from public.tests t join public.test_secrets x on x.test_id = t.id), '[]');
 end $$;
@@ -424,6 +426,82 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_teacher();
   update public.test_secrets set access_code = btrim(p_code), keys = p_keys where test_id = p_test;
+end $$;
+
+-- Тексти, питання, ключі й код разом. Склад частин і кількість питань міняти не можна:
+-- від них залежать бали вже зданих робіт.
+create or replace function public.t_save_material(p_test text, p_title text, p_code text, p_content jsonb, p_keys jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare old jsonb; s text;
+begin
+  perform private.require_teacher();
+  select content into old from public.tests where id = p_test for update;
+  if old is null then raise exception 'test_not_found'; end if;
+  if btrim(p_title) = '' then raise exception 'empty_title'; end if;
+  if length(p_content::text) > 300000 or p_content->'tracks' is distinct from old->'tracks' then
+    raise exception 'bad_content';
+  end if;
+  foreach s in array array['lectura','auditiva','escrita','oral'] loop
+    if p_content#>array['sections', s, 'total'] is distinct from old#>array['sections', s, 'total']
+       or coalesce(p_content#>>array['sections', s, 'minutes'], '') !~ '^[1-9][0-9]{0,2}$' then
+      raise exception 'bad_content';
+    end if;
+  end loop;
+  update public.tests set title = left(btrim(p_title), 120), content = p_content where id = p_test;
+  update public.test_secrets set access_code = btrim(p_code), keys = p_keys where test_id = p_test;
+end $$;
+
+-- Новий тест бере будову наявного, тексти приходять уже порожніми.
+create or replace function public.t_create_test(p_title text, p_content jsonb) returns text
+language plpgsql security definer set search_path = '' as $$
+declare v text := 'test-' || left(gen_random_uuid()::text, 8);
+begin
+  perform private.require_teacher();
+  if btrim(p_title) = '' then raise exception 'empty_title'; end if;
+  if not coalesce(p_content->'sections' ?& array['lectura','auditiva','escrita','oral'], false)
+     or length(p_content::text) > 300000 then raise exception 'bad_content'; end if;
+  insert into public.tests (id, title, content) values (v, left(btrim(p_title), 120), p_content);
+  insert into public.test_secrets (test_id, access_code)
+    values (v, 'DELE-' || upper(left(gen_random_uuid()::text, 6)));
+  return v;
+end $$;
+
+create or replace function public.t_hide_test(p_test text, p_on boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_teacher();
+  update public.tests set is_hidden = p_on, is_open = is_open and not p_on where id = p_test;
+end $$;
+
+-- Усі, хто підтвердив пошту, і що кому дано.
+create or replace function public.t_students() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_teacher();
+  return coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.full_name, 'email', p.email,
+      'is_teacher', exists (select 1 from public.teachers x where x.user_id = p.id),
+      'attempts', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'test', a.test_id, 'status', a.status,
+          'started', exists (select 1 from public.attempt_sections s where s.attempt_id = a.id)) order by a.created_at)
+        from public.attempts a where a.user_id = p.id), '[]')) order by p.created_at desc)
+    from public.profiles p join auth.users u on u.id = p.id
+    where u.email_confirmed_at is not null), '[]');
+end $$;
+
+-- Дати тест учневі або забрати. Розпочату роботу забрати не можна.
+create or replace function public.t_assign(p_test text, p_users uuid[], p_on boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_teacher();
+  if p_on then
+    insert into public.attempts (user_id, test_id) select u, p_test from unnest(p_users) u
+      on conflict (user_id, test_id) do nothing;
+  else
+    delete from public.attempts a where a.test_id = p_test and a.user_id = any(p_users)
+      and not exists (select 1 from public.attempt_sections s where s.attempt_id = a.id);
+    if exists (select 1 from public.attempts where test_id = p_test and user_id = any(p_users)) then
+      raise exception 'already_started';
+    end if;
+  end if;
 end $$;
 
 create or replace function public.t_set_open(p_test text, p_open boolean) returns void
@@ -501,7 +579,8 @@ begin
     'finish_section(uuid,text,jsonb)', 'register_play(uuid,text,text)', 'get_result(uuid)', 'my_words(uuid)',
     't_attempts()', 't_attempt(uuid)', 't_save_grade(uuid,jsonb,jsonb,text,text)', 't_publish(uuid[],boolean)',
     't_reset_section(uuid,text)', 't_close_attempt(uuid)', 't_tests()', 't_save_test(text,text,jsonb)',
-    't_set_open(text,boolean)'] loop
+    't_set_open(text,boolean)', 't_save_material(text,text,text,jsonb,jsonb)', 't_create_test(text,jsonb)',
+    't_hide_test(text,boolean)', 't_students()', 't_assign(text,uuid[],boolean)'] loop
     execute format('revoke all on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
