@@ -54,6 +54,7 @@ p,ul,ol,dl,figure{margin:0} a{color:var(--red)}
 @media (min-width:700px){.brand img{height:36px}}
 .brand .brand-full{height:54px}
 @media (min-width:700px){.brand .brand-full{height:68px}}
+@media (min-width:1200px){.brand .brand-full{height:76px}}
 .menu{display:none;gap:26px;font-weight:500;font-size:15px}
 .menu a{color:var(--ink);text-decoration:none}
 @media (hover:hover){.menu a:hover{color:var(--red)}}
