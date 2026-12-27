@@ -338,7 +338,7 @@ function underline(S, root, id) {
             const mine = flat.filter(x => x.p === p), text = mine.map(x => x.n.data).join(''), pos = from - mine[0].at;
             const start = Math.max(...['. ', '? ', '! '].map(x => text.lastIndexOf(x, pos - 1) + 2).filter(x => x > 1 && x <= pos), 0);
             const end = text.slice(pos).search(/[.?!](\s|$)/);
-            s = text.slice(start, end < 0 ? undefined : pos + end + 1).trim();
+            s = text.slice(start, end < 0 ? undefined : pos + end + 1).trim().replace(/ {2,}/g, ' ____ ');
           }
           last = p; w += n.data.slice(a, b);
         }
