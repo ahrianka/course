@@ -99,10 +99,11 @@ function testCard(t, offset) {
     h('p', 'Złe odpowiedzi nie odejmują punktów, więc odpowiedz na wszystko.'),
     form([field('Kod dostępu od lektorki', { name: 'code', type: 'text', required: true, autocomplete: 'off', autocapitalize: 'characters' })], 'Otwórz test',
       async f => { await rpc('start_attempt', { p_test: t.id, p_code: f.get('code') }); home(); }, oops));
+  const wordsBtn = a.sections.lectura && a.sections.lectura.finished && h('button.linkbtn', { onclick: () => wordList(a.id) }, 'Podkreślone słowa');
   if (a.status === 'published') return h('section.card', h('h2', t.title), h('p', 'Test jest sprawdzony.'),
-    h('button.btn', { onclick: () => result(a.id) }, 'Zobacz wynik'));
+    h('button.btn', { onclick: () => result(a.id) }, 'Zobacz wynik'), wordsBtn);
   if (a.status === 'submitted') return h('section.card', h('h2', t.title), h('p.state', 'Test wysłany, czeka na sprawdzenie'),
-    h('p', 'Lektorka sprawdza pisanie i mówienie. Punkty za wszystkie cztery części zobaczysz tutaj razem, gdy skończy.'));
+    h('p', 'Lektorka sprawdza pisanie i mówienie. Punkty za wszystkie cztery części zobaczysz tutaj razem, gdy skończy.'), wordsBtn);
   const done = SECTIONS.filter(s => a.sections[s] && a.sections[s].finished).length;
   return h('section.card', h('h2', t.title), h('p.soft', 'Ukończone części: ' + done + ' z 4'),
     h('ol.sections', SECTIONS.map(s => {
@@ -112,7 +113,24 @@ function testCard(t, offset) {
         st && st.finished ? h('span.state', 'Gotowe')
           : h('button.btn.small', { onclick: () => st ? open(a.id, s) : confirmStart(a.id, s, t.minutes[s]) },
             st ? 'Wróć (' + clock(left) + ')' : 'Zacznij, ' + t.minutes[s] + ' min'));
-    })));
+    })), wordsBtn);
+}
+async function wordList(id) {
+  let list;
+  try { list = await rpc('my_words', { p_attempt: id }); } catch (e) { return home(oops(e)); }
+  const save = (name, type, text) => {
+    const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const cell = x => '"' + String(x || '').replace(/"/g, '""') + '"';
+  show(h('button.linkbtn', { onclick: () => home() }, 'Wróć do testów'), h('h1', 'Podkreślone słowa'),
+    list.length ? [h('div.cta',
+      // Середник і BOM: польський Excel інакше ламає колонки й літери.
+      h('button.btn', { onclick: () => save('slowka.csv', 'text/csv;charset=utf-8', '\ufeff' + [['słowo', 'zdanie'], ...list.map(x => [x.w, x.s])].map(r => r.map(cell).join(';')).join('\r\n')) }, 'Pobierz CSV'),
+      h('button.btn.ghost', { onclick: () => save('slowka.txt', 'text/plain;charset=utf-8', '\ufeff' + list.map(x => x.w).join('\r\n')) }, 'Pobierz TXT')),
+      h('p.soft', 'W pliku CSV jest też zdanie, z którego pochodzi słowo. TXT to sama lista.'),
+      h('ul.card.words', { lang: 'es' }, list.map(x => h('li', h('b', x.w), x.s && h('span.soft', x.s))))]
+      : h('p.notice', 'Nie ma podkreślonych słów. Podkreślisz je w tekstach podczas części „Czytanie”.'));
 }
 function confirmStart(id, s, min) {
   show(h('section.card.narrow', h('h1', NAMES[s]), h('p', ABOUT[s] + '.'),
@@ -223,7 +241,7 @@ async function open(id, s) {
   document.body.classList.add('exam');
   underlineButton(S);
   show(h('div.exambar', h('div', h('b', { lang: 'es' }, ES[s]), saved), time), tabs, panes,
-    s === 'lectura' && h('p.soft', 'Zaznacz słowa w tekście, żeby je podkreślić. Kliknij podkreślenie, żeby je usunąć.'),
+    s === 'lectura' && h('p.soft', 'Zaznacz słowa w tekście, żeby je podkreślić. Kliknij podkreślenie, żeby je usunąć. Po tej części pobierzesz listę słów.'),
     s !== 'oral' && h('div.examfoot', panes.length > 1 && h('button.btn.ghost', { onclick: () => { const i = panes.findIndex(p => !p.hidden); pick((i + 1) % panes.length); } }, 'Następne zadanie'),
       h('button.btn', { onclick: () => finish(false) }, 'Zakończ część')), ask);
   counts(); if (panes.length > 1) pick(0); else window.scrollTo(0, 0);
@@ -305,6 +323,27 @@ function underline(S, root, id) {
         : [...old.filter(([a, b]) => b < from || a > to), old.filter(([a, b]) => b >= from && a <= to).reduce(([x, y], [a, b]) => [Math.min(x, a), Math.max(y, b)], [from, to])];
       S.set('marks', { ...S.answers.marks, [id]: next.sort((a, b) => a[0] - b[0]) });
       draw();
+      S.set('words', gatherWords());
+    },
+    // Слово або фрагмент і речення, у якому воно стоїть.
+    words() {
+      const flat = textNodes(root).map(([n, at]) => ({ n, at, p: n.parentElement.closest('p, li, dd, dt, h3') }));
+      return ((S.answers.marks || {})[id] || []).map(([from, to]) => {
+        let w = '', s = '', last = null;
+        for (const { n, at, p } of flat) {
+          const a = Math.max(from - at, 0), b = Math.min(to - at, n.length);
+          if (a >= b) continue;
+          if (last && p !== last) w += ' ';
+          if (!last) {
+            const mine = flat.filter(x => x.p === p), text = mine.map(x => x.n.data).join(''), pos = from - mine[0].at;
+            const start = Math.max(...['. ', '? ', '! '].map(x => text.lastIndexOf(x, pos - 1) + 2).filter(x => x > 1 && x <= pos), 0);
+            const end = text.slice(pos).search(/[.?!](\s|$)/);
+            s = text.slice(start, end < 0 ? undefined : pos + end + 1).trim();
+          }
+          last = p; w += n.data.slice(a, b);
+        }
+        return { w: w.trim(), s };
+      }).filter(x => x.w);
     }
   };
   root.addEventListener('click', ev => {
@@ -314,6 +353,14 @@ function underline(S, root, id) {
     if (r) root.ink.toggle(r[0], r[1]);
   });
   draw();
+}
+// Речення додаємо, поки список невеликий: у бази є межа на розмір відповідей.
+function gatherWords() {
+  let size = 0;
+  return [...app.querySelectorAll('[data-ink]')].flatMap(r => r.ink.words()).map(({ w, s }) => {
+    size += w.length + s.length + 20;
+    return size < 12000 ? { w, s } : { w };
+  });
 }
 // Межі виділення в символах блоку, без пробілів по краях.
 function picked() {

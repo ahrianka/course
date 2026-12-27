@@ -297,6 +297,15 @@ begin
       left join public.attempt_sections s on s.attempt_id = p_attempt and s.section = sec.key));
 end $$;
 
+-- Слова, які учень підкреслив у читанні. Доступні й після завершення частини.
+create or replace function public.my_words(p_attempt uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_own_attempt(p_attempt);
+  return coalesce((select answers->'words' from public.attempt_sections
+                    where attempt_id = p_attempt and section = 'lectura'), '[]');
+end $$;
+
 -- ---------- функції викладача ----------
 
 create or replace function public.t_attempts() returns jsonb
@@ -489,7 +498,7 @@ declare f text;
 begin
   foreach f in array array[
     'my_home()', 'start_attempt(text,text)', 'start_section(uuid,text)', 'save_answers(uuid,text,jsonb)',
-    'finish_section(uuid,text,jsonb)', 'register_play(uuid,text,text)', 'get_result(uuid)',
+    'finish_section(uuid,text,jsonb)', 'register_play(uuid,text,text)', 'get_result(uuid)', 'my_words(uuid)',
     't_attempts()', 't_attempt(uuid)', 't_save_grade(uuid,jsonb,jsonb,text,text)', 't_publish(uuid[],boolean)',
     't_reset_section(uuid,text)', 't_close_attempt(uuid)', 't_tests()', 't_save_test(text,text,jsonb)',
     't_set_open(text,boolean)'] loop
