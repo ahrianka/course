@@ -18,7 +18,7 @@
 - `config.js`: адреса й публічний ключ Supabase. Ключ `secret`/`service_role` сюди не вставляти.
 - `supabase/schema.sql`: таблиці, функції й правила доступу. Учень не має прямого доступу до таблиць; бали віддає лише `get_result`, і тільки після публікації.
 - Тексти тестів і ключі лежать у базі, не в репозиторії: він публічний.
-- Реєстрація з підтвердженням пошти. Листи йдуть через власний SMTP, заданий у Supabase (Authentication → Emails), Site URL там само має бути `https://ahrianka.github.io/course/platforma/`. Польські тексти листів: `supabase/emails/`.
+- Реєстрація з підтвердженням пошти. Листи йдуть через власний SMTP, заданий у Supabase (Authentication → Emails), Site URL там само має бути `https://dogadamos.com/platforma/`. Польські тексти листів: `supabase/emails/`.
 - Викладача додає власник бази: `insert into public.teachers select id from auth.users where email = '...'`.
 - `supabase/functions/notify-result`: лист учневі після публікації результату, надсилає Brevo. Секрети функції: `BREVO_API_KEY`, `MAIL_FROM`, за потреби `SITE_URL`. Без них панель працює, але листів немає.
 - `.github/workflows/keepalive.yml`: двічі на тиждень звертається до бази, щоб безкоштовний проєкт не заснув. GitHub вимикає розклад після 60 днів без змін у репозиторії, тоді його треба ввімкнути в Actions.
@@ -32,7 +32,6 @@
 ## Що налаштувати перед запуском
 
 - **Заявки.** У `script.js` вписати адресу в `LEAD_ENDPOINT`. Форма шле на неї JSON методом POST, у тому самому форматі, що й форма на ruslanremonty.pl: `name`, `email`, `phone`, `level`, `score`, `course`, `page`, `source`, `utm`, `service`, `timestamp`. Поки адреса порожня, форма нічого не надсилає і прямо про це пише.
-- **Адреса сайту.** Замінити `https://ahrianka.github.io/course/` в `index.html`, `404.html`, `robots.txt` і `sitemap.xml`, коли буде відома остаточна адреса.
 - **Заглушки.** Пошта й телефон у підвалі, Regulamin, Polityka prywatności (чекаємо зразки від Twój StartUp).
 - **Продавець.** Формально курс продає Fundacja Rozwoju Przedsiębiorczości „TwójStartUp”: її дані стоять у підвалі, в тексті згоди під формою і в FAQ. Оплата переказом, на кожну оплату виставляється фактура; завдатку немає. Платити можна одразу або 3 частинами, кожна за окремий етап курсу; якщо група не стартує, повертаємо все.
 - **Дати й ціни.** Дати в тексті `index.html`; дата іспиту також у `script.js` (`EXAM_DATE`). Три пакети й ціни в блоці `#cena` в `index.html`. Календар береться з атрибутів `data-d`.
