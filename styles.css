@@ -94,6 +94,7 @@ p,ul,ol,dl,figure{margin:0} a{color:var(--red)}
 .frame{position:relative}
 .sun{position:absolute;right:-44px;top:-22px;width:70%;aspect-ratio:1;border-radius:50%;background:var(--sun)}
 img{max-width:100%}
+picture{display:contents}
 img.arch{display:block;width:100%;height:auto;object-fit:cover;background:#fff}
 .arch{position:relative;aspect-ratio:4/5;border-radius:50% 50% 26px 26px/40% 40% 26px 26px}
 .stamp{position:absolute;right:-30px;top:6px;padding:.14em .44em .1em;border:3px double var(--red);border-radius:10px;color:var(--red);background:rgba(255,255,255,.92);font:800 30px/1 var(--font);letter-spacing:.08em;transform:rotate(-9deg);animation:stampIn .45s cubic-bezier(.2,.9,.3,1.2) .25s both}
