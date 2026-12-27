@@ -1,0 +1,57 @@
+// Спільне для кабінету учня і панелі викладача: клієнт Supabase, побудова DOM, форма входу.
+'use strict';
+const cfg = window.PLATFORM;
+const sb = cfg.url ? supabase.createClient(cfg.url, cfg.key) : null;
+const app = document.getElementById('app');
+const SECTIONS = ['lectura', 'auditiva', 'escrita', 'oral'];
+
+// h('p.note', {onclick}, 'текст', вузол). Текст завжди йде як текст, не як HTML.
+function h(sel, props, ...kids) {
+  const [tag, ...cls] = sel.split('.');
+  const n = document.createElement(tag || 'div');
+  if (cls.length) n.className = cls.join(' ');
+  if (props && (props.nodeType || typeof props !== 'object' || Array.isArray(props))) { kids.unshift(props); props = null; }
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k.startsWith('aria-')) { n.setAttribute(k, v); continue; }
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith('on')) n[k] = v;
+    else if (k === 'value' || k === 'checked' || k === 'disabled') n[k] = v;
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  n.append(...kids.flat(9).filter(k => k !== null && k !== undefined && k !== false));
+  return n;
+}
+function show(...kids) { app.replaceChildren(...kids.flat(9).filter(Boolean)); }
+
+async function rpc(name, args) {
+  const { data, error } = await sb.rpc(name, args);
+  if (error) throw error;
+  return data;
+}
+const isCode = (e, code) => String(e && e.message || '').includes(code);
+// Відмову бази повторювати марно, обрив зв'язку варто.
+const isRefusal = e => ['section_closed', 'section_not_started', 'attempt_not_found', 'not_signed_in', 'bad_answers'].some(c => isCode(e, c));
+const words = s => (String(s || '').trim().match(/\S+/g) || []).length;
+const clock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+function field(label, props) { return h('label', label, h('input', props)); }
+
+// Форма, яка блокує кнопку на час запиту й показує помилку поруч.
+function form(fields, submitText, onSubmit, explain) {
+  const err = h('p.err', { role: 'alert' });
+  const btn = h('button.btn', { type: 'submit' }, submitText);
+  return h('form.lead-form', {
+    onsubmit: async ev => {
+      ev.preventDefault();
+      err.textContent = ''; btn.disabled = true;
+      try { await onSubmit(new FormData(ev.target)); }
+      catch (e) { err.textContent = explain(e); }
+      btn.disabled = false;
+    }
+  }, fields, err, btn);
+}
+
+const allQuestions = section => section.tasks.flatMap(t => t.blocks.flatMap(b => {
+  if (b.t === 'gaps') return b.items || b.p.join(' ').match(/\[\[\d+\]\]/g).map(m => ({ n: +m.slice(2, -2), o: b.o }));
+  return (b.items || []).filter(i => i && i.n).map(i => ({ n: i.n, o: i.o || b.o }));
+}));
