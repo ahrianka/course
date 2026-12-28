@@ -823,7 +823,7 @@ create or replace function public.t_me() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_teacher();
-  return jsonb_build_object('id', auth.uid(), 'is_admin', private.is_admin());
+  return jsonb_build_object('id', auth.uid(), 'is_admin', private.is_admin(), 'used', private.stored(), 'limit', private.storage_limit());
 end $$;
 
 -- Дає або забирає права викладача. Адміністратора так не зняти. Групи колишнього викладача лишаються без нього.
@@ -914,22 +914,99 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.attempts a where a.id::text = split_part(p_name, '/', 1) and private.is_mine(a.user_id))
 $$;
 
+-- ---------- місце для файлів ----------
+
+-- Обмеження тарифу Supabase. Коли організація їх перевищує, файли перестають відкриватися у всіх, тому зупиняємось раніше.
+create table if not exists private.plan (
+  one boolean primary key default true check (one),
+  name text not null default 'free' check (name in ('free', 'pro'))
+);
+insert into private.plan default values on conflict do nothing;
+alter table private.plan enable row level security;
+revoke all on private.plan from public, anon, authenticated;
+
+create or replace function private.storage_limit() returns bigint
+language sql stable security definer set search_path = '' as $$ select case name when 'pro' then 100000000000 else 1000000000 end from private.plan $$;
+
+create or replace function private.stored() returns bigint
+language sql stable security definer set search_path = '' as $$ select coalesce(sum((metadata->>'size')::bigint), 0)::bigint from storage.objects $$;
+
+-- Викладачі займають до 90% місця. Решта лишається для записів учнів: їх не зупиняємо ніколи.
+create or replace function private.has_room() returns boolean
+language sql stable security definer set search_path = '' as $$ select private.stored() < private.storage_limit() * 0.9 $$;
+
+-- Файл, на який уже ніщо не посилається: замінений, прибраний із матеріалу або лишився від стертої частини.
+-- Свіжі не чіпаємо: людина могла завантажити файл і ще не зберегти матеріал.
+create or replace function private.is_unused(p_bucket text, p_name text, p_at timestamptz) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare own text := split_part(p_name, '/', 1);
+begin
+  if p_at is null or p_at > now() - interval '1 day' then return false; end if;
+  if p_bucket = 'audio' then
+    return not exists (select 1 from public.tests where id = own and content->'tracks' ? split_part(p_name, '/', 2));
+  elsif p_bucket = 'files' then
+    if exists (select 1 from public.tests where id = own and position(p_name in content::text) > 0) then return false; end if;
+    return not exists (select 1 from public.tests where position(p_name in content::text) > 0);
+  elsif p_bucket = 'recordings' then
+    return not exists (select 1 from public.attempt_sections where attempt_id::text = own and position(p_name in answers::text) > 0);
+  end if;
+  return false;
+end $$;
+
+create or replace function public.t_storage() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare month timestamptz := date_trunc('month', now());
+begin
+  perform private.require_admin();
+  return jsonb_build_object('plan', (select name from private.plan), 'limit', private.storage_limit(), 'used', private.stored(),
+    'traffic_limit', case (select name from private.plan) when 'pro' then 250000000000 else 5000000000 end,
+    -- Приблизно: кожен запис, який учень увімкнув цього місяця, плюс одне прослуховування кожної відповіді.
+    'traffic', (select coalesce(sum((o.metadata->>'size')::bigint), 0) from public.attempt_sections s join public.attempts a on a.id = s.attempt_id
+                  cross join lateral jsonb_object_keys(s.plays) k join storage.objects o on o.bucket_id = 'audio' and o.name = a.test_id || '/' || k where s.started_at >= month)
+             + (select coalesce(sum((metadata->>'size')::bigint), 0) from storage.objects where bucket_id = 'recordings' and created_at >= month),
+    'buckets', (select coalesce(jsonb_object_agg(bucket_id, n), '{}') from (select bucket_id, sum((metadata->>'size')::bigint) n from storage.objects group by 1) q),
+    'unused', (select jsonb_build_object('count', count(*), 'size', coalesce(sum((metadata->>'size')::bigint), 0)) from storage.objects where private.is_unused(bucket_id, name, created_at)),
+    'big', (select coalesce(jsonb_agg(q order by size desc), '[]') from (select t.id, t.title, t.is_hidden, sum((o.metadata->>'size')::bigint) size
+              from storage.objects o join public.tests t on t.id = split_part(o.name, '/', 1) where o.bucket_id in ('audio', 'files') group by 1, 2, 3 order by 4 desc limit 5) q));
+end $$;
+
+create or replace function public.t_unused() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  return coalesce((select jsonb_agg(jsonb_build_object('bucket', bucket_id, 'name', name)) from (select bucket_id, name from storage.objects where private.is_unused(bucket_id, name, created_at) limit 1000) q), '[]');
+end $$;
+
+create or replace function public.t_set_plan(p_name text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  update private.plan set name = p_name where one;
+end $$;
+
 drop policy if exists dele_files_read on storage.objects;
 create policy dele_files_read on storage.objects for select to authenticated
   using (bucket_id = 'files' and (private.is_teacher() or private.can_read_file(name)));
 drop policy if exists dele_files_insert on storage.objects;
 create policy dele_files_insert on storage.objects for insert to authenticated
-  with check (bucket_id = 'files' and private.is_teacher());
+  with check (bucket_id = 'files' and private.is_teacher() and private.has_room());
 drop policy if exists dele_audio_read on storage.objects;
 create policy dele_audio_read on storage.objects for select to authenticated
   using (bucket_id = 'audio' and (private.is_teacher() or private.can_hear(name)));
 drop policy if exists dele_audio_insert on storage.objects;
 create policy dele_audio_insert on storage.objects for insert to authenticated
-  with check (bucket_id = 'audio' and private.is_teacher());
+  with check (bucket_id = 'audio' and private.is_teacher() and private.has_room());
 drop policy if exists dele_audio_update on storage.objects;
 create policy dele_audio_update on storage.objects for update to authenticated
   using (bucket_id = 'audio' and private.is_teacher())
   with check (bucket_id = 'audio' and private.is_teacher());
+-- Видалити можна лише файл, який ніде не використовується, і лише адміністратору.
+drop policy if exists dele_unused_delete on storage.objects;
+create policy dele_unused_delete on storage.objects for delete to authenticated
+  using (private.is_admin() and private.is_unused(bucket_id, name, created_at));
+drop policy if exists dele_unused_read on storage.objects;
+create policy dele_unused_read on storage.objects for select to authenticated
+  using (private.is_admin() and private.is_unused(bucket_id, name, created_at));
 drop policy if exists dele_rec_insert on storage.objects;
 create policy dele_rec_insert on storage.objects for insert to authenticated
   with check (bucket_id = 'recordings' and private.can_record(name));
@@ -943,7 +1020,8 @@ create or replace function public.ping() returns text language sql stable set se
 
 revoke all on all functions in schema private from public, anon, authenticated;
 grant usage on schema private to authenticated;
-grant execute on function private.is_teacher(), private.can_hear(text), private.can_record(text), private.can_read_file(text), private.can_listen(text) to authenticated;
+grant execute on function private.is_teacher(), private.can_hear(text), private.can_record(text), private.can_read_file(text), private.can_listen(text),
+  private.is_admin(), private.has_room(), private.is_unused(text,text,timestamptz) to authenticated;
 
 do $$
 declare f text;
@@ -958,6 +1036,7 @@ begin
     't_to_notify(uuid[])', 't_notified(uuid)', 'open_material(uuid)', 't_groups()', 't_save_group(uuid,text)', 't_delete_group(uuid)',
     't_group_member(uuid,uuid,boolean)', 't_group_test(uuid,text,boolean)',
     't_me()', 't_set_teacher(uuid,boolean)', 't_set_access(uuid[],boolean)', 't_group_teacher(uuid,uuid)',
+    't_storage()', 't_unused()', 't_set_plan(text)',
     't_library()', 't_person(uuid)', 't_given(text)', 't_works(text,uuid,uuid,text,integer)', 't_put_group(uuid,text,uuid,uuid[],text[])', 't_give(text,uuid[],uuid[],uuid[],uuid[])'] loop
     execute format('revoke all on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);

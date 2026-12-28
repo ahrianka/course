@@ -505,7 +505,9 @@ function recorder(S) {
     const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(x => MediaRecorder.isTypeSupported(x));
     const rec = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 64000 });
     const max = Math.min(S.c.tasks[i].record || S.c.record, Math.max(15, S.left())), chunks = [], began = Date.now(), t = h('b.bigtime.rec');
-    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    // Сховище приймає запис до 15 МБ. Деякі браузери пишуть якісніше, ніж просимо, тому зупиняємось раніше, а не втрачаємо відповідь.
+    let weight = 0;
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); weight += e.data.size; if (weight > 14e6) stop(); };
     rec.onstop = () => { clearInterval(iv); stream.getTracks().forEach(x => x.stop()); S.unsent = true; S.recording = false; upload(i, new Blob(chunks, { type: (rec.mimeType || type).split(';')[0] }), Math.round((Date.now() - began) / 1000)); };
     rec.start(1000); S.recording = true;
     const stop = () => { if (rec.state !== 'inactive') rec.stop(); };

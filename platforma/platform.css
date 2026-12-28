@@ -390,6 +390,11 @@ label.drop span{display:grid;gap:4px}label.drop small{color:var(--soft);font-wei
 .pay-part input{min-width:0;width:100%;background:#fff}
 @media (max-width:699px){.item.team.pay{grid-template-columns:auto minmax(0,1fr)}.item.team.pay>.act{grid-column:1/-1}}
 /* Смуга під шапкою, поки йдуть дані. Місце під прокрутку стале, щоб сторінка не стрибала вбік. */
-html{scrollbar-gutter:stable}
+html{overflow-y:scroll}
 .busy .top::after{content:"";position:absolute;left:0;bottom:-1px;width:30%;height:3px;background:var(--red);animation:busy 1s ease-in-out infinite alternate}
 @keyframes busy{from{transform:none}to{transform:translateX(233%)}}
+.space{gap:14px}.space .part-head p{font-size:18px}
+.meter.tight i{background:#D98E04}.meter.full i{background:var(--red)}
+.space .meter{height:12px}
+.room{margin:-10px 0 0}
+.space .points{display:flex;flex-wrap:wrap;gap:12px 36px}.space .points dt{white-space:nowrap}

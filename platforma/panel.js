@@ -8,7 +8,8 @@ const CRITERIA = {
 const STATUS = { in_progress: T('проходить'), submitted: T('чекає перевірки'), published: T('результат видно учневі') };
 const pts = n => n === null || n === undefined ? '–' : String(n).replace('.', ',');
 let me = null; // { id, is_admin }: хто відкрив панель
-const oops = e => isCode(e, 'not_teacher_user') ? T('Ця людина вже не викладач. Оновіть сторінку.')
+const oops = e => e && e.say ? e.say
+  : isCode(e, 'not_teacher_user') ? T('Ця людина вже не викладач. Оновіть сторінку.')
   : isCode(e, 'not_admin') ? T('Це може зробити лише адміністратор.')
   : isCode(e, 'not_yours') ? T('Це стосується учнів не з вашої групи, тому змінити може лише адміністратор.')
   : isCode(e, 'not_teacher') ? T('Цей акаунт не має доступу викладача.')
@@ -59,9 +60,9 @@ const confirmLeave = () => { const n = document.querySelector('.unsaved'); if (!
 let section = '';
 onLang.where = () => section;
 onLang.ask = () => { if (unsaved && !confirmLeave()) return false; unsaved = false; return true; };
-const FRESH = 20000, forget = remembering({ t_me: FRESH, t_groups: FRESH, t_students: FRESH, t_library: FRESH, t_works: 5000, t_payments: FRESH, t_tests: 0, t_attempt: 0, t_person: 0, t_given: 0, t_tg_state: 0, t_tg_link: 0, t_to_notify: 0 });
+const FRESH = 20000, forget = remembering({ t_me: FRESH, t_groups: FRESH, t_students: FRESH, t_library: FRESH, t_works: 5000, t_payments: FRESH, t_storage: 0, t_unused: 0, t_tests: 0, t_attempt: 0, t_person: 0, t_given: 0, t_tg_state: 0, t_tg_link: 0, t_to_notify: 0 });
 // Дані розділу просимо ще до натискання, коли на нього навели мишу: тоді він відкривається одразу.
-const AHEAD = { list: () => [['t_me'], ['t_groups'], ['t_works', worksAsk()]], tests: () => [['t_library']], groups: () => [['t_me'], ['t_students'], ['t_groups']],
+const AHEAD = { list: () => [['t_me'], ['t_groups'], ['t_works', worksAsk()]], tests: () => [['t_me'], ['t_library']], groups: () => [['t_me'], ['t_students'], ['t_groups']],
   people: () => [['t_me'], ['t_students'], ['t_groups'], ['t_library']], pays: () => [['t_me'], ['t_students'], ['t_groups'], ['t_payments']] };
 const ahead = k => AHEAD[k]().forEach(([name, args]) => rpc(name, args).catch(() => {}));
 const bar = document.getElementById('nav');
@@ -152,6 +153,56 @@ function picker(o) {
   draw();
   return box;
 }
+// ---------- місце для файлів ----------
+const MOST = 50 * 1024 * 1024, DASHBOARD = 'https://supabase.com/dashboard/project/' + new URL(cfg.url || location.href).hostname.split('.')[0];
+const size = b => { const [n, unit] = b < 1e6 ? [b / 1e3, T('КБ')] : b < 1e9 ? [b / 1e6, T('МБ')] : [b / 1e9, T('ГБ')]; return n.toLocaleString(LANG, { maximumFractionDigits: n < 10 ? 1 : 0 }) + ' ' + unit; };
+const share = x => Math.round(x.used / x.limit * 100);
+// Матеріали займають до 90% місця, решта лишається для записів учнів. База перевіряє те саме.
+const freeSpace = async () => { const x = await rpc('t_me'); return Math.max(0, x.limit * 0.9 - x.used); };
+const noRoom = (need, free) => T('Не вистачає місця: треба ') + size(need) + T(', вільно ') + size(free) + '. ' + (me && me.is_admin ? T('Звільніть місце в розділі «Матеріали», «Сховище».') : T('Зверніться до адміністратора.'));
+// Єдиний шлях для файлів викладача. Повертає порожнє, коли файл збережено, інакше причину.
+async function store(bucket, path, f, replace) {
+  if (!f.size) return T('файл порожній');
+  if (f.size > MOST) return T('файл понад 50 МБ: ') + size(f.size);
+  try { const free = await freeSpace(); if (f.size > free) return noRoom(f.size, free); } catch (e) { return oops(e); }
+  const { error } = await sb.storage.from(bucket).upload(path, f, { upsert: !!replace, contentType: f.type });
+  forget();
+  if (!error) return '';
+  return isCode(error, 'mime') ? T('такий вид файлу не підходить') : isCode(error, 'row-level') ? T('Не вистачає місця для файлів. Зверніться до адміністратора.')
+    : isCode(error, 'maximum allowed size') ? T('файл понад 50 МБ: ') + size(f.size) : T('не завантажилось');
+}
+// Попередження до того, як місце скінчиться. Поки його досить, нічого не показуємо.
+function roomNotice() {
+  const p = share(me);
+  if (p < 80 || !me.is_admin && p < 90) return null;
+  return h('p.notice', p < 90 ? T('Місце для файлів закінчується, зайнято ') + p + '%. ' : T('Місця для нових матеріалів немає. Записи учнів і далі зберігаються. '),
+    me.is_admin ? h('button.linkbtn', { type: 'button', onclick: guard(storage) }, T('Відкрити «Сховище»')) : T('Зверніться до адміністратора.'));
+}
+const meter = (part, whole) => { const p = part / whole * 100; return h('div.meter' + (p >= 90 ? '.full' : p >= 80 ? '.tight' : ''), { role: 'img', 'aria-label': Math.round(p) + '%' }, h('i', { style: `width:${Math.min(100, Math.max(p, part ? 1 : 0))}%` })); };
+async function storage() {
+  const late = enter('tests');
+  let d;
+  try { d = await rpc('t_storage'); } catch (e) { return late() ? null : show(nav('tests'), h('p.notice', oops(e))); }
+  if (late()) return;
+  const row = (label, n) => h('div', h('dt', label), h('dd', size(n || 0)));
+  const clean = async () => {
+    let left = await rpc('t_unused'), gone = 0;
+    for (const b of ['audio', 'files', 'recordings']) { const names = left.filter(x => x.bucket === b).map(x => x.name);
+      for (let i = 0; i < names.length; i += 100) { const { data, error } = await sb.storage.from(b).remove(names.slice(i, i + 100)); if (error) throw error; gone += data.length; } }
+    forget(); await storage(); toast(T('Видалено файлів: ') + gone);
+  };
+  const plan = h('select', [['free', T('Безкоштовний, 1 ГБ')], ['pro', T('Pro, 100 ГБ')]].map(([v, l]) => h('option', { value: v, selected: v === d.plan }, l)));
+  show(nav('tests'), back(T('Усі матеріали'), tests), h('h1', T('Сховище')),
+    h('section.card.space', h('div.part-head', h('h2', T('Зайняте місце')), h('p', h('b', size(d.used)), T(' з '), size(d.limit))), meter(d.used, d.limit),
+      h('dl.points', row(T('Аудіо завдань'), d.buckets.audio), row(T('Файли матеріалів'), d.buckets.files), row(T('Записи учнів'), d.buckets.recordings), row(T('Вільно для матеріалів'), Math.max(0, d.limit * 0.9 - d.used))),
+      h('p.soft', T('Один файл може мати до 50 МБ. Останні 10% місця лишаються для записів учнів: матеріали туди не завантажити, а відповідь на іспиті платформа не відхилить через брак місця.'))),
+    h('div.halves',
+      h('section.card.space', h('h2', T('Невикористані файли')), d.unused.count ? [h('p', T('Файлів: ') + d.unused.count + ', ' + size(d.unused.size) + '.'), h('p.soft', T('Це замінені й прибрані з матеріалів файли та записи стертих спроб.')), danger(T('Видалити їх'), T('Файли зникнуть назавжди. Видалити?'), clean)] : h('p.soft', T('Таких файлів немає. Замінені файли з’являться тут за добу.'))),
+      h('section.card.space', h('h2', T('Завантаження цього місяця')), h('p', T('Приблизно '), h('b', size(d.traffic)), T(' з '), size(d.traffic_limit)), meter(d.traffic, d.traffic_limit),
+        h('p.soft', T('Рахуємо аудіо, яке вмикали учні, і їхні записи. Точне число є '), h('a', { href: DASHBOARD, target: '_blank', rel: 'noopener' }, T('в Supabase')), '.'))),
+    d.big.length > 0 && h('section.card.space', h('h2', T('Найбільші матеріали')), h('ul.files', d.big.map(t => h('li', h('span.whom', t.is_hidden ? h('b', t.title) : h('button.name', { type: 'button', onclick: () => edit(t.id) }, t.title), t.is_hidden && h('small', T('прибраний'))), h('b', size(t.size)))))),
+    h('section.card.space', h('h2', T('Тариф Supabase')), h('p.soft', T('Коли зміните тариф у Supabase, виберіть його й тут, щоб платформа рахувала за новими межами.')), h('div.give', plan, act(T('Зберегти'), async () => { await rpc('t_set_plan', { p_name: plan.value }); await storage(); toast(T('Збережено')); }, '.ghost'))));
+}
 // Список і кнопка: сам вибір у списку ще нічого не змінює.
 function chooser(label, button, list, fn) {
   if (!list.length) return null;
@@ -201,7 +252,7 @@ async function list(msg) {
   const again = async () => { const my = ++turn; err.textContent = ''; try { const x = await load(); if (my === turn) { d = x; draw(); } } catch (e) { if (my === turn) err.textContent = oops(e); } };
   const filter = (key, label, items) => items.length > 1 && h('label.give', label, h('select', { onchange: ev => { st[key] = ev.target.value; st.n = PAGE; again(); } }, h('option', { value: '' }, T('усі')), items.map(([v, l]) => h('option', { value: v, selected: st[key] === v }, l))));
   draw();
-  show(nav('list'), h('div.part-head', h('h1', T('Роботи')), all), typeof msg === 'string' && h('p.notice', { role: 'status' }, msg),
+  show(nav('list'), h('div.part-head', h('h1', T('Роботи')), all), typeof msg === 'string' && h('p.notice', { role: 'status' }, msg), roomNotice(),
     d.any ? h('div.listing', tabs, h('div.toolbar', h('input.edit.find', { type: 'search', placeholder: T('Знайти учня чи завдання'), 'aria-label': T('Знайти учня чи завдання'), value: st.q, oninput: ev => { st.q = ev.target.value; st.n = PAGE; clearTimeout(timer); timer = setTimeout(again, 250); } }),
       filter('group', T('Група'), inOrder(teams).map(g => [g.id, g.name])), filter('teacher', T('Викладач'), crew.map(p => [p.id, nameOf(p)]))), err, h('section.rows', body),
       h('p.soft', T('Бали за письмо й говоріння учень бачить після публікації. Завдання без них перевіряються самі, результат видно одразу.')))
@@ -425,7 +476,7 @@ const lacking = new Map(); // що відомо про готовність ма
 async function tests() {
   const late = enter('tests');
   let rows;
-  try { rows = await rpc('t_library'); } catch (e) { return late() ? null : show(nav('tests'), h('p.notice', oops(e))); }
+  try { [me, rows] = await Promise.all([rpc('t_me'), rpc('t_library')]); } catch (e) { return late() ? null : show(nav('tests'), h('p.notice', oops(e))); }
   if (late()) return;
   const cells = new Map(), seenNow = new Set();
   const fill = t => { const c = cells.get(t.id), lack = lacking.get(t.id); if (c && lack !== undefined) c.replaceChildren(h('span', h('span.state' + (lack ? '' : '.published'), lack ? T('не готово') : T('готово'))), ...(lack ? [h('small', T('Бракує: ') + lack)] : [])); };
@@ -444,6 +495,7 @@ async function tests() {
         danger(T('Прибрати'), T('Зникне зі списку разом із роботами. Повернути можна будь-коли.'), async () => { await rpc('t_hide_test', { p_test: t.id, p_on: true }); await tests(); toast(T('Прибрано: ') + t.title); }))); };
   const is = (...k) => t => !t.is_hidden && k.includes(t.kind);
   show(nav('tests'), h('div.part-head', h('h1', T('Матеріали')), h('button.btn.small', { type: 'button', onclick: create }, T('Додати матеріал'))),
+    roomNotice(), me.is_admin && h('p.soft.room', T('Файли займають ') + size(me.used) + T(' з ') + size(me.limit) + '. ', h('button.linkbtn', { type: 'button', onclick: storage }, T('Сховище'))),
     rows.length > 0 && listing('tests', rows, { row, hint: T('Знайти за назвою чи автором'), find: t => t.title + ' ' + (t.author || ''), onDraw: (some, seen) => check(seen),
       tabs: [['all', T('Усі'), is('full', 'task', 'material')], ['task', T('Завдання й тести'), is('full', 'task')], ['material', T('Файли й тексти'), is('material')], ['gone', T('Прибрані'), t => t.is_hidden]],
       filters: [{ key: 'who', label: T('Автор'), list: [...new Set(rows.map(t => t.author).filter(Boolean))].sort().map(x => [x, x]), is: (t, v) => t.author === v }] }),
@@ -453,7 +505,7 @@ async function tests() {
 async function copy(from) {
   const [t] = await rpc('t_tests', { p_ids: [from] });
   const content = structuredClone(t.content), title = (t.title + T(' (копія)')).slice(0, 120), id = await rpc('t_create_test', { p_title: title, p_content: content });
-  const move = async (bucket, src, to) => { const x = await sb.storage.from(bucket).download(src); if (x.error) throw x.error; const { error } = await sb.storage.from(bucket).upload(to, x.data, { contentType: x.data.type }); if (error) throw error; };
+  const move = async (bucket, src, to) => { const x = await sb.storage.from(bucket).download(src); if (x.error) throw x.error; const bad = await store(bucket, to, x.data); if (bad) throw Object.assign(new Error('store'), { say: bad }); };
   const files = (content.blocks || partsOf(content).flatMap(s => content.sections[s].tasks.flatMap(allBlocks))).filter(b => b.path), absent = new Set(t.missing.audio);
   try {
     for (const track of content.tracks || []) if (!absent.has(track)) await move('audio', t.id + '/' + track, id + '/' + track);
@@ -479,9 +531,9 @@ function create() {
     if (!own) title.value = x.title; if (!x.files) { files.length = 0; drawFiles(); }
     ready();
   }
-  const drawFiles = () => { chosen.replaceChildren(...files.map(f => h('li', h('b', f.name), h('button.linkbtn', { type: 'button', onclick: () => { files.splice(files.indexOf(f), 1); drawFiles(); ready(); } }, T('Прибрати'))))); };
+  const drawFiles = () => { chosen.replaceChildren(...files.map(f => h('li', h('span.whom', h('b', f.name), h('small', size(f.size))), h('button.linkbtn', { type: 'button', onclick: () => { files.splice(files.indexOf(f), 1); drawFiles(); ready(); } }, T('Прибрати'))))); };
   const take = list => {
-    const big = [...list].filter(f => f.size > 50 * 1024 * 1024); err.textContent = big.length ? T('Понад 50 МБ, тому не додано: ') + big.map(f => f.name).join(', ') : '';
+    const big = [...list].filter(f => f.size > MOST); err.textContent = big.length ? T('Понад 50 МБ, тому не додано: ') + big.map(f => f.name + ' (' + size(f.size) + ')').join(', ') : '';
     files.push(...[...list].filter(f => !big.includes(f))); if (!files.length) return;
     choose({ files: true, title: files[0].name.replace(/\.[^.]+$/, '') }); drawFiles();
   };
@@ -489,11 +541,13 @@ function create() {
     err.textContent = '';
     const name = title.value.trim();
     if (!pick.files) { const c = pick.content(); const id = await rpc('t_create_test', { p_title: name, p_content: c }); unsaved = false; await edit(id); return toast(T('Створено. Заповніть і натисніть «Зберегти».')); }
+    const need = files.reduce((n, f) => n + f.size, 0), free = await freeSpace();
+    if (need > free) { err.textContent = noRoom(need, free); return; }
     const id = await rpc('t_create_test', { p_title: name, p_content: { kind: 'material', blocks: [] } }), blocks = [], bad = [];
     for (const [i, f] of files.entries()) {
       note.textContent = T('Завантажую ') + (i + 1) + T(' з ') + files.length + '…';
-      const path = id + '/' + uid(), { error } = await sb.storage.from('files').upload(path, f, { contentType: f.type });
-      error ? bad.push(f.name) : blocks.push({ t: 'file', name: f.name, path });
+      const path = id + '/' + uid(), why = await store('files', path, f);
+      why ? bad.push(f.name + ' (' + why + ')') : blocks.push({ t: 'file', name: f.name, path });
     }
     await rpc('t_save_material', { p_test: id, p_title: name, p_code: null, p_content: { kind: 'material', blocks }, p_keys: { lectura: {}, auditiva: {} } });
     unsaved = false; await edit(id, bad.length ? undefined : 'who');
@@ -735,7 +789,6 @@ async function edit(id, part) {
       has() && extra && extra(), h('span.soft', hint)].filter(Boolean));
     const send = async f => {
       if (!f) return;
-      if (f.size > 50 * 1024 * 1024) return draw(T('файл понад 50 МБ'));
       draw(T('завантажую…'));
       const bad = await put(f);
       draw(bad); if (!bad) refresh();
@@ -755,8 +808,8 @@ async function edit(id, part) {
         const kind = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }[f.type];
         if (!kind) return T('підходить лише JPG, PNG або WebP');
         const path = id + '/' + uid();
-        const { error } = await sb.storage.from('files').upload(path, f, { contentType: f.type });
-        if (error) return T('не завантажилось');
+        const bad = await store('files', path, f);
+        if (bad) return bad;
         b.path = path; b.name = 'imagen.' + kind; touch(); draw();
       } })];
   };
@@ -765,8 +818,8 @@ async function edit(id, part) {
     return [dropzone({ name: T('Аудіо'), accept: 'audio/*', hint: T('Або перетягніть файл сюди. До 50 МБ.'), has: () => !m.noAudio.has(track), state: () => m.noAudio.has(track) ? T('немає') : T('додано'),
       put: async f => {
         if (!f.type.startsWith('audio/')) return T('це не аудіофайл');
-        const { error } = await sb.storage.from('audio').upload(id + '/' + track, f, { upsert: true, contentType: f.type });
-        if (error) return T('не завантажилось');
+        const bad = await store('audio', id + '/' + track, f, true);
+        if (bad) return bad;
         m.noAudio.delete(track); listen.replaceChildren();
       },
       extra: () => h('button.linkbtn', { type: 'button', onclick: async () => {
@@ -808,8 +861,8 @@ async function edit(id, part) {
           : dropzone({ name: T('Файл'), accept: '.pdf,.doc,.docx,.ppt,.pptx,image/*,audio/*,video/mp4', hint: T('PDF, Word, PowerPoint, зображення, аудіо чи MP4. До 50 МБ.'), has: () => !!b.path, state: () => b.name || T('немає'),
             put: async f => {
               const path = id + '/' + uid();
-              const { error } = await sb.storage.from('files').upload(path, f, { contentType: f.type });
-              if (error) return isCode(error, 'mime') ? T('такий вид файлу не підходить') : T('не завантажилось');
+              const bad = await store('files', path, f);
+              if (bad) return bad;
               b.path = path; b.name = f.name; touch();
             } }))),
       h('div.adders', h('span', T('Додати:')), ['text', 'link', 'file'].map(k => add(names[k].toLowerCase(), () => change(null, () => list.push(make[k]()))))));
