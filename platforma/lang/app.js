@@ -1,6 +1,10 @@
 // Кабінет учня українською й іспанською. Ключ це текст із app.js, мова за замовчуванням польська. Нова мова це ще один такий словник.
 window.TEXTS = {
   uk: {
+    'Nagranie dotarło. Ta część jest zakończona.': 'Запис надійшов. Цю частину завершено.',
+    'Odpowiedzi dotarły. Ta część jest zakończona.': 'Відповіді надійшли. Цю частину завершено.',
+    'Wynik zobaczysz tutaj, gdy zrobisz wszystko, a lektorka sprawdzi pracę.': 'Результат з’явиться тут, коли ти все зробиш, а викладачка перевірить роботу.',
+    'Wynik zobaczysz tutaj od razu po zakończeniu.': 'Результат з’явиться тут одразу після завершення.',
     'Wspólne logowanie dla uczniów i lektorów.': 'Спільний вхід для учнів і викладачів.',
     'Dostęp do zadań jest zamknięty': 'Доступ до завдань закрито',
     'Twoje prace i wyniki są zapisane. Zobaczysz je znowu, gdy szkoła otworzy dostęp.': 'Твої роботи й результати збережені. Ти знову їх побачиш, коли школа відкриє доступ.',
@@ -221,6 +225,10 @@ window.TEXTS = {
     'Platforma testów | Dogadamos': 'Платформа тестів | Dogadamos'
   },
   es: {
+    'Nagranie dotarło. Ta część jest zakończona.': 'La grabación ha llegado. Esta parte está terminada.',
+    'Odpowiedzi dotarły. Ta część jest zakończona.': 'Las respuestas han llegado. Esta parte está terminada.',
+    'Wynik zobaczysz tutaj, gdy zrobisz wszystko, a lektorka sprawdzi pracę.': 'Verás el resultado aquí cuando lo hagas todo y la profesora corrija el trabajo.',
+    'Wynik zobaczysz tutaj od razu po zakończeniu.': 'Verás el resultado aquí en cuanto termines.',
     'Wspólne logowanie dla uczniów i lektorów.': 'Acceso común para estudiantes y profesores.',
     'Dostęp do zadań jest zamknięty': 'El acceso a las tareas está cerrado',
     'Twoje prace i wyniki są zapisane. Zobaczysz je znowu, gdy szkoła otworzy dostęp.': 'Tus trabajos y resultados están guardados. Volverás a verlos cuando la escuela abra el acceso.',

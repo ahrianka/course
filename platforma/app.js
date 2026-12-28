@@ -180,7 +180,7 @@ async function home(note, again) {
   const files = d.tests.filter(t => t.kind === 'material'), exams = d.tests.filter(t => t.kind !== 'material'), is = (t, x) => t.attempt && t.attempt.status === x;
   const waiting = exams.filter(t => is(t, 'submitted')), ready = exams.filter(t => is(t, 'published')), todo = exams.filter(t => !waiting.includes(t) && !ready.includes(t));
   const stuck = await waitingVoices(exams);
-  show(h('h1', d.name ? T('Cześć, ') + d.name.split(' ')[0] + '!' : T('Cześć!')), typeof note === 'string' && h('p.notice', note), stuck,
+  show(h('h1', d.name ? T('Cześć, ') + d.name.split(' ')[0] + '!' : T('Cześć!')), typeof note === 'string' && h('p.notice', { role: 'status' }, note), stuck,
     todo.map(t => testCard(t, offset)),
     waiting.length > 0 && h('section.rows', h('h2', T('Czeka na sprawdzenie')), waiting.map(t => testCard(t, offset))),
     ready.length > 0 && h('section.rows', h('h2', T('Sprawdzone')), ready.map(t => testCard(t, offset))),
@@ -188,6 +188,7 @@ async function home(note, again) {
     !d.access && noAccess(d, again),
     d.access && !d.tests.length && h('p.notice', T('Nie masz jeszcze zadań. Pojawią się tutaj, gdy lektorka je przydzieli.')),
     !rehearsing && installCard(true));
+  if (typeof note === 'string') window.scrollTo(0, 0); // повідомлення стоїть угорі
 }
 // Доступ відкриває школа. Хто вже вчився, бачить інший текст, ніж новий учень.
 function noAccess(d, again) {
@@ -212,7 +213,8 @@ function testCard(t, offset) {
   if (a.status === 'submitted') return h('article.item', h('div.whom', h('b', t.title), h('small', T('Punkty zobaczysz tutaj, gdy lektorka skończy sprawdzać.'))));
   const done = parts.filter(s => a.sections[s] && a.sections[s].finished).length;
   return h('section.card', h('h2', t.title), parts.length > 1 && h('p.soft', T('Ukończone części: ') + done + T(' z ') + parts.length),
-    !parts.length && h('p.soft', T('Lektorka jeszcze to przygotowuje.')), h('ol.sections', parts.map(s => {
+    !parts.length && h('p.soft', T('Lektorka jeszcze to przygotowuje.')),
+    parts.length > 0 && h('p.soft', parts.includes('escrita') || parts.includes('oral') ? T('Wynik zobaczysz tutaj, gdy zrobisz wszystko, a lektorka sprawdzi pracę.') : T('Wynik zobaczysz tutaj od razu po zakończeniu.')), h('ol.sections', parts.map(s => {
       const st = a.sections[s];
       const left = st && !st.finished ? (Date.parse(st.deadline) - Date.now() - offset) / 1000 : 0;
       return h('li' + (st && st.finished ? '.done' : ''), h('div', h('b', NAMES[s]), h('span', ABOUT[s](t.parts[s]))),
@@ -387,7 +389,7 @@ async function open(id, s, fresh) {
     S.timeout = !!auto;
     S.stop.forEach(f => f());
     show(h('section.card.narrow', h('h1', auto ? T('Czas minął') : T('Zapisuję')), h('p', T('Wysyłam odpowiedzi…'))));
-    try { await S.close(); home(); }
+    try { await S.close(); home(T('Odpowiedzi dotarły. Ta część jest zakończona.')); }
     catch (e) {
       if (isRefusal(e)) { cleanup(); return home(); }
       show(h('section.card.narrow', h('h1', T('Brak połączenia')), h('p', T('Odpowiedzi jeszcze nie dotarły. Nie zamykaj strony i spróbuj ponownie.')), h('button.btn', { onclick: () => { send(auto); } }, T('Wyślij ponownie'))));
@@ -675,7 +677,7 @@ function recorder(S) {
       if (i + 1 < S.c.tasks.length && S.left() > 20) {
         await S.keep(); await voice.drop(S.id); S.unsent = false; S.fixed = null; return ready(i + 1);
       }
-      await S.close(); await voice.drop(S.id); S.unsent = false; home();
+      await S.close(); await voice.drop(S.id); S.unsent = false; home(T('Nagranie dotarło. Ta część jest zakończona.'));
     } catch (e) {
       put(h('p.notice', T('Nagranie nie dotarło, ale jest zapisane na tym urządzeniu. Spróbuj ponownie, gdy będzie internet. Jeśli to nie pomoże, pobierz plik i wyślij go lektorce.')),
         h('button.btn', { type: 'button', onclick: () => upload(i, blob, seconds) }, T('Wyślij ponownie')),

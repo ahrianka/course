@@ -473,3 +473,8 @@ body:not(.exam):has(.consent-box) main{padding-bottom:340px}
 .toast button{margin-left:14px;padding:4px 0;border:0;background:none;color:var(--sun);font:inherit;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
 .ask .notice{margin-bottom:10px}
 @media (max-width:999px){.tasks-first>:last-child{order:-1}}
+.pf .top{background:#fff}
+.inside{display:grid;gap:14px;margin-top:14px}
+.inside .edit{width:100%;background:#fff}
+.listing{scroll-margin-top:130px}
+@media (max-width:560px){.pay-part{grid-template-columns:minmax(0,1fr)}}

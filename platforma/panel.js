@@ -12,6 +12,7 @@ const oops = e => e && e.say ? e.say
   : isCode(e, 'not_teacher_user') ? T('Ця людина вже не викладач. Оновіть сторінку.')
   : isCode(e, 'not_admin') ? T('Це може зробити лише адміністратор.')
   : isCode(e, 'not_yours') ? T('Це стосується учнів не з вашої групи, тому змінити може лише адміністратор.')
+  : isCode(e, 'undo_late') ? T('Учень уже почав цю частину знову, тому стару відповідь не повернути.')
   : isCode(e, 'not_teacher') ? T('Цей акаунт не має доступу викладача.')
   : isCode(e, 'test_incomplete') ? T('Спершу додайте всі ключі й аудіо.')
   : isCode(e, 'not_graded') ? T('Результат уже опубліковано, тому всі критерії мають бути заповнені.')
@@ -262,6 +263,7 @@ async function list(msg) {
     if (late()) return;
   } catch (e) { return late() ? null : isCode(e, 'not_teacher') ? location.replace('./') : login(oops(e)); }
   signedIn(true); brand.href = './panel.html';
+  if (typeof msg === 'string') window.scrollTo(0, 0); // повідомлення стоїть угорі
   const row = a => h('article.item',
     h('div.whom', h('b', nameOf(a)), h('small', a.email), a.groups.length > 0 && h('small', a.groups.join(', '))),
     h('div.what', h('span', a.test), h('small', d.tab === 'now' ? T('пройдено частин: ') + a.done + T(' з ') + a.parts.length : T('здано ') + day(a.submitted_at))),
@@ -302,7 +304,8 @@ async function work(id) {
   const touch = () => { unsaved = true; note.textContent = T('Є незбережені зміни'); delete note.dataset.warned; };
   const comments = {};
 
-  const reset = s => S[s] && danger(T('Дати пройти ще раз: ') + NAMES[s], T('Відповіді цієї частини й оцінка за них зітруться. Учень знову побачить її у своїх завданнях, листа не буде. Точно?'), async () => { if (unsaved) await save(); await rpc('t_reset_section', { p_attempt: id, p_section: s }); unsaved = false; await work(id); toast(T('Частину відкрито ще раз. Скажіть про це учневі.')); });
+  const reset = s => S[s] && danger(T('Дати пройти ще раз: ') + NAMES[s], (d.name || d.email) + ', ' + NAMES[s] + '. ' + T('Учень проходитиме цю частину знову, листа не буде. ') + (d.undo ? T('Стару відповідь і оцінку можна повернути, доки учень не почав. Відкрити?') : T('Стара відповідь і оцінка зітруться назавжди. Точно?')), async () => { if (unsaved) await save(); await rpc('t_reset_section', { p_attempt: id, p_section: s }); unsaved = false; await work(id); toast((d.name || d.email) + ': ' + T('частину відкрито ще раз. Скажіть про це учневі.'), d.undo && [T('Скасувати'), () => restore(s).catch(e => toast(oops(e)))]); });
+  const restore = async s => { if (unsaved) await save(); await rpc('t_undo_reset', { p_attempt: id, p_section: s }); await work(id); toast(T('Стару відповідь повернуто')); };
   const auto = s => {
     const ans = S[s] ? S[s].answers : {}, key = d.keys[s] || {};
     return h('section.card', h('div.part-head', h('h2', NAMES[s]), h('p', h('b', pts(live[s].points)), ' / 25')), h('p', T('Правильно ') + live[s].correct + T(' з ') + live[s].total + T(', перевірено автоматично')),
@@ -335,6 +338,7 @@ async function work(id) {
   const full = () => byHand.every(s => Object.keys(grade[s]).length === 4);
   show(nav('list'), back(T('Усі роботи'), list), h('div.part-head', h('div', h('h1', d.name || d.email), h('p.soft', d.email)), h('span.state.' + d.status, STATUS[d.status])),
     sums,
+    (d.undo || []).map(s => h('div.notice', h('p', h('b', NAMES[s] + ': '), T('частину відкрито ще раз. Стара відповідь збережена, доки учень не почне знову.')), act(T('Повернути стару відповідь'), () => restore(s), '.ghost'))),
     d.status === 'in_progress' && h('div.notice', h('p', T('Учень ще не закінчив. Якщо він уже не продовжуватиме, закрийте роботу, і її можна буде оцінити.')), danger(T('Закрити роботу'), T('Непройдені частини отримають 0 за автоматичні питання. Закрити?'), async () => { if (unsaved) await save(); await rpc('t_close_attempt', { p_attempt: id }); await work(id); })),
     has('escrita') && manual('escrita', letter ? [h('p.soft', T('Слів: ') + (letters ? Object.values(letters).map(words).join(T(' і ')) : words(letter)) + T(', потрібно ') + d.content.sections.escrita.words.join('–')), h('p.pre', { lang: 'es' }, letter)] : h('p.notice', T('Тексту немає.'))),
     has('oral') && manual('oral', [spoken.length ? spoken.map(listen) : h('p.notice', T('Запису немає.')), !d.content.kind && h('p.soft', T('Тут лише монолог. Розмову на 3 хвилини проведіть наживо й урахуйте в оцінці.'))]),
@@ -558,10 +562,15 @@ function create() {
   const title = h('input.edit', { type: 'text', maxlength: 120, autocomplete: 'off', 'aria-label': T('Назва, яку побачить учень'), placeholder: T('Назва, яку побачить учень'), oninput: () => { own = true; unsaved = true; ready(); } });
   const note = h('span.unsaved'), go = act(T('Створити'), make), button = go.querySelector('button'), chosen = h('ul.files');
   const options = [];
+  // Текст і посилання вписують одразу тут, а не після створення.
+  const url = h('input.edit', { type: 'url', placeholder: 'https://', maxlength: 500, oninput: () => { unsaved = true; } }), words0 = h('textarea.edit', { rows: 5, maxlength: 20000, oninput: () => { unsaved = true; } });
+  const inside = h('div.inside', { hidden: true }, h('label.write', T('Посилання, якщо потрібне'), url), h('label.write', T('Текст, якщо потрібний'), words0));
+  const typed = () => { const link = url.value.trim(), body = words0.value.trim();
+    return [...(body ? [{ ...text(), p: body.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean) }] : []), ...(link ? [{ t: 'link', title: '', url: link }] : [])]; };
   const option = (cls, name, about, x) => { const b = h('button.model' + cls, { type: 'button', 'aria-pressed': 'false', onclick: () => choose(x, b) }, h('b', name), h('small', about)); options.push(b); return b; };
   function ready() { button.disabled = !pick || !title.value.trim() || pick.files && !files.length; note.textContent = pick ? '' : T('Виберіть, що додати.'); }
   function choose(x, b) {
-    pick = x; unsaved = true; options.forEach(o => o.setAttribute('aria-pressed', o === b));
+    pick = x; inside.hidden = !x.text; unsaved = true; options.forEach(o => o.setAttribute('aria-pressed', o === b));
     if (!own) title.value = x.title || files.length && files[0].name.replace(/\.[^.]+$/, '') || '';
     // Файли живуть разом із текстом чи посиланням, але не з завданням DELE: про це кажемо, а не губимо їх мовчки.
     err.textContent = '';
@@ -579,18 +588,20 @@ function create() {
   async function make() {
     err.textContent = '';
     const name = title.value.trim();
-    if (!pick.files && !files.length) { const c = pick.content(); const id = await rpc('t_create_test', { p_title: name, p_content: c }); unsaved = false; await edit(id); return toast(T('Створено. Заповніть і натисніть «Зберегти».')); }
+    if (pick.text && url.value.trim() && !isLink(url.value.trim())) { err.textContent = T('Адреса має починатися з https://'); url.focus(); return; }
+    if (!pick.files && !pick.text && !files.length) { const c = pick.content(); const id = await rpc('t_create_test', { p_title: name, p_content: c }); unsaved = false; await edit(id); return toast(T('Створено. Заповніть і натисніть «Зберегти».')); }
     const need = files.reduce((n, f) => n + f.size, 0), free = await freeSpace();
     if (need > free) { err.textContent = noRoom(need, free); return; }
-    const id = await rpc('t_create_test', { p_title: name, p_content: { kind: 'material', blocks: [] } }), blocks = pick.text ? [text()] : [], bad = [];
+    const id = await rpc('t_create_test', { p_title: name, p_content: { kind: 'material', blocks: [] } }), blocks = pick.text ? typed() : [], bad = [];
     for (const [i, f] of files.entries()) {
       note.textContent = T('Завантажую ') + (i + 1) + T(' з ') + files.length + '…';
       const path = id + '/' + uid(), why = await store('files', path, f);
       why ? bad.push(f.name + ' (' + why + ')') : blocks.push({ t: 'file', name: f.name, path });
     }
+    const bare = !blocks.length; if (bare) blocks.push(text());
     await rpc('t_save_material', { p_test: id, p_title: name, p_code: null, p_content: { kind: 'material', blocks }, p_keys: { lectura: {}, auditiva: {} } });
-    unsaved = false; await edit(id, bad.length || pick.text ? undefined : 'who');
-    toast(bad.length ? T('Не завантажилось: ') + bad.join(', ') : pick.text ? T('Створено. Заповніть і натисніть «Зберегти».') : T('Створено. Тепер виберіть, кому це дати.'));
+    unsaved = false; await edit(id, bad.length || bare ? undefined : 'who');
+    toast(bad.length ? T('Не завантажилось: ') + bad.join(', ') : bare ? T('Створено. Заповніть і натисніть «Зберегти».') : T('Створено. Тепер виберіть, кому це дати.'));
   }
   const task = (s, k) => ({ title: k.name === EMPTY.name ? TITLES[s] : TITLES[s] + ', ' + k.name, content: () => { const c = { kind: 'task', tracks: [], sections: {} }; addTask(c, s, k); renumberSection(c, s); return listTracks(c); } });
   const drop = h('label.drop', h('span', h('b', T('Перетягніть файли сюди або натисніть, щоб вибрати')), h('small', T('Можна кілька одразу: PDF, Word, PowerPoint, зображення, аудіо чи MP4. До 50 МБ кожен.'))), h('input.sr', { type: 'file', multiple: true, accept: TYPES, onchange: ev => { take(ev.target.files); ev.target.value = ''; } }));
@@ -599,7 +610,7 @@ function create() {
   drop.ondrop = ev => { ev.preventDefault(); drop.classList.remove('over'); take(ev.dataTransfer.files); };
   show(nav('tests'), back(T('Усі матеріали'), tests), h('h1', T('Новий матеріал')),
     h('section.card', h('h2', T('Файли й тексти')), drop, chosen,
-      h('div.models', option('', T('Текст або посилання'), T('Стаття, правило, відео з YouTube. Без питань і балів. Можна разом із файлами.'), { text: true, title: '', content: () => ({ kind: 'material', blocks: [text()] }) }))),
+      h('div.models', option('', T('Текст або посилання'), T('Стаття, правило, відео з YouTube. Без питань і балів. Можна разом із файлами.'), { text: true, title: '' })), inside),
     h('section.card', h('h2', T('Завдання DELE B2')), h('p.soft', T('Інструкція іспанською, кількість питань і час уже стоять. Інші завдання можна додати пізніше.')),
       h('div.columns', SECTIONS.map(s => h('div.column', h('h3', NAMES[s]), [...TAREAS[s], BLANK[s]].map(k => option('', k.name, k.about, task(s, k))))))),
     h('section.card', h('h2', KINDS.full), h('div.models', option('', T('Усі 14 завдань'), T('Чотири частини з інструкціями й часом, як на екзамені. Лишається вписати тексти, питання й додати аудіо.'), { title: 'Examen DELE B2', content: fullExam }))),
@@ -985,7 +996,7 @@ async function groups() {
   const waits = g => g.members.reduce((n, u) => n + (by.has(u) ? by.get(u).waiting : 0), 0);
   const lead = g => g.teacher && by.has(g.teacher) ? nameOf(by.get(g.teacher)) : '';
   const row = g => { const n = waits(g); return h('article.item.team', h('div.whom', h('button.name', { type: 'button', onclick: () => group(g.id) }, g.name), admin && h('small', lead(g) || T('викладача не призначено'))),
-    h('span', T('учнів: ') + g.members.length), h('span', T('завдань: ') + g.tests.length), h('span', n > 0 && h('span.state', T('чекає перевірки: ') + n)),
+    h('span', T('учнів: ') + g.members.length), h('span', T('спільних завдань: ') + g.tests.length), h('span', n > 0 && h('span.state', T('чекає перевірки: ') + n)),
     h('button.btn.small.ghost', { type: 'button', onclick: () => group(g.id) }, T('Відкрити'))); };
   show(nav('groups'), h('div.part-head', h('h1', T('Групи')), admin && h('button.btn.small', { type: 'button', onclick: () => group(null) }, T('Створити групу'))),
     teams.length > 0 && listing('groups', inOrder(teams), { row, hint: T('Знайти групу чи викладача'), find: g => g.name + ' ' + lead(g),
@@ -1185,7 +1196,7 @@ async function payPlan(who) {
     for (const [g, users] of sets) { await rpc('t_add_payments', { p_users: users, p_group: g || null, p_parts: list }); users.forEach(u => now.delete(u)); }
     // Відкриваємо вкладку, де видно щойно додане.
     kept.pays = { q: '', n: PAGE, f: {}, tab: plan.parts.some(x => x.due < data.today) ? 'late' : 'next' };
-    unsaved = false; await pays(); toast(T('Графік збережено'));
+    unsaved = false; await pays(); app.querySelector('.listing').scrollIntoView({ block: 'start' }); toast(T('Графік збережено'));
   }), button = go.querySelector('button');
   const drawParts = () => { parts.replaceChildren(...plan.parts.map((x, i) => h('div.pay-part', h('b', T('Частина ') + (i + 1)),
     h('label.write', T('Сума, zł'), h('input', { type: 'number', min: '0.01', step: '0.01', value: x.amount, oninput: ev => { x.amount = +ev.target.value; change(); } })),
