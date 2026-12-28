@@ -61,8 +61,8 @@ onLang.ask = () => { if (unsaved && !confirmLeave()) return false; unsaved = fal
 function nav(on) {
   const bar = document.getElementById('nav');
   bar.hidden = !on; section = on || '';
-  bar.replaceChildren(...[['list', T('Роботи'), list], ['tests', T('Матеріали'), tests], ['students', T('Групи й учні'), students]].map(([k, name, go]) =>
-    h('button', { type: 'button', 'aria-current': on === k ? 'page' : 'false', onclick: guard(go) }, name)));
+  bar.replaceChildren(...[['list', T('Роботи'), list], ['tests', T('Матеріали'), tests], ['groups', T('Групи'), groups], ['people', me && me.is_admin ? T('Люди') : T('Учні'), people]].map(([k, name, go]) =>
+    h('button', { type: 'button', 'aria-current': on === k ? 'page' : 'false', onclick: guard(async () => { await go(); window.scrollTo(0, 0); }) }, name)));
   return null;
 }
 const back = (label, fn) => h('button.back', { type: 'button', onclick: guard(fn) }, label);
@@ -77,32 +77,112 @@ function login(msg) {
     }, oops), h('a.linkbtn', { href: './#haslo' }, T('Не пам’ятаю пароля'))));
 }
 
+// Коротке повідомлення внизу екрана: дію виконано.
+function toast(msg) {
+  document.querySelectorAll('.toast').forEach(x => x.remove());
+  const n = h('div.toast', { role: 'status' }, msg);
+  document.body.append(n); setTimeout(() => n.remove(), 4500);
+}
+// Довгий список: пошук, фільтри, вкладки й частини по 30 рядків. Вибране пам'ятаємо, щоб повернутися на те саме місце.
+// o: { find(x) текст для пошуку, row(x), tabs: [[ключ, назва, умова]], filters: [{ key, label, list: [[значення, назва]], is(x, v) }], hint, onDraw }
+const PAGE = 30, kept = {};
+function listing(key, items, o) {
+  const st = kept[key] = kept[key] || { q: '', n: PAGE, f: {} }, filters = (o.filters || []).filter(f => f.list.length > 1);
+  filters.forEach(f => { if (!f.list.some(([v]) => v === st.f[f.key])) delete st.f[f.key]; });
+  if (o.tabs && !o.tabs.some(([k]) => k === st.tab)) st.tab = (o.tabs.find(([,, is]) => items.some(is)) || o.tabs[0])[0];
+  const texts = new Map(items.map(x => [x, o.find(x).toLowerCase()]));
+  const body = h('div.list'), tabs = h('div.tabs.states', { role: 'group', 'aria-label': T('Розділи') });
+  const again = () => { st.n = PAGE; draw(); };
+  const search = h('input.edit.find', { type: 'search', placeholder: o.hint, 'aria-label': o.hint, value: st.q, oninput: ev => { st.q = ev.target.value; again(); } });
+  function draw() {
+    const q = st.q.trim().toLowerCase().split(/\s+/);
+    const match = items.filter(x => q.every(w => texts.get(x).includes(w)) && filters.every(f => !st.f[f.key] || f.is(x, st.f[f.key])));
+    if (o.tabs) tabs.replaceChildren(...o.tabs.map(([k, name, is]) => h('button', { type: 'button', 'aria-pressed': k === st.tab, onclick: () => { st.tab = k; again(); } }, name, h('small', String(match.filter(is).length)))));
+    const some = o.tabs ? match.filter(o.tabs.find(([k]) => k === st.tab)[2]) : match;
+    body.replaceChildren(...(some.length ? some.slice(0, st.n).map(x => o.row(x)) : [h('p.nil', st.q || Object.values(st.f).some(Boolean) ? T('Нічого не знайдено. Змініть пошук або фільтр.') : T('Тут поки порожньо.'))]),
+      ...(some.length > st.n ? [h('button.btn.small.ghost.more', { type: 'button', onclick: () => { st.n += PAGE; draw(); } }, T('Показати ще (') + (some.length - st.n) + ')')] : []));
+    if (o.onDraw) o.onDraw(some, some.slice(0, st.n));
+  }
+  const box = h('div.listing', o.tabs && tabs, (items.length > 7 || filters.length > 0) && h('div.toolbar', items.length > 7 && search,
+    filters.map(f => h('label.give', f.label, h('select', { onchange: ev => { st.f[f.key] = ev.target.value; again(); } }, h('option', { value: '' }, T('усі')), f.list.map(([v, l]) => h('option', { value: v, selected: st.f[f.key] === v }, l)))))), o.above, h('section.rows', body));
+  draw(); box.redraw = draw;
+  return box;
+}
+// Вибір із довгого списку з явним збереженням: показує, що є, що додасться і що прибереться.
+// o: { items: [{ id, label, sub, tag, fixed }], was: Set, now: Set, change(), hint, none, edit }
+function picker(o) {
+  const by = new Map(o.items.map(x => [x.id, x])), box = h('div.picker'), chosen = h('ul.files'), found = h('ul.files.found'), rest = h('p.soft');
+  let all = false, q = '';
+  const text = x => h('span.whom', h('b', x.label), x.sub && h('small', x.sub));
+  const put = (id, on) => { on ? o.now.add(id) : o.now.delete(id); draw(); o.change(); };
+  const draw = () => {
+    const ids = [...new Set([...o.was, ...o.now])].filter(id => by.has(id)), fresh = id => o.now.has(id) !== o.was.has(id);
+    ids.sort((a, b) => fresh(b) - fresh(a));
+    const shown = all ? ids : ids.slice(0, Math.max(10, ids.filter(fresh).length));
+    chosen.replaceChildren(...shown.map(id => { const x = by.get(id), on = o.now.has(id), was = o.was.has(id);
+      return h('li' + (on ? was ? '' : '.plus' : '.minus'), text(x), h('span.act', !on ? h('span.state.gone', T('прибереться')) : !was ? h('span.state.published', T('додасться')) : x.tag,
+        o.edit && !(x.fixed && was) && h('button.linkbtn', { type: 'button', onclick: () => put(id, !on) }, !on ? T('Повернути') : was ? T('Прибрати') : T('Скасувати')))); }),
+      ...(ids.length > shown.length ? [h('li', h('button.linkbtn', { type: 'button', onclick: () => { all = true; draw(); } }, T('Показати всіх (') + ids.length + ')'))] : []),
+      ...(!ids.length ? [h('li', h('span.soft', o.none))] : []));
+    const words = q.trim().toLowerCase().split(/\s+/), free = o.items.filter(x => !o.now.has(x.id) && !o.was.has(x.id)), hit = free.filter(x => words.every(w => (x.label + ' ' + (x.sub || '')).toLowerCase().includes(w)));
+    found.replaceChildren(...hit.slice(0, 6).map(x => h('li', text(x), h('button.btn.small.ghost', { type: 'button', 'aria-label': T('Додати') + ': ' + x.label, onclick: () => put(x.id, true) }, T('Додати')))));
+    rest.textContent = !free.length ? T('Більше немає що додати.') : !hit.length ? T('Нічого не знайдено.') : hit.length > 6 ? T('Ще ') + (hit.length - 6) + T('. Уточніть пошук, щоб побачити їх.') : '';
+    rest.hidden = !rest.textContent;
+  };
+  box.append(chosen);
+  if (o.edit) box.append(h('div.finder', h('label.write', T('Додати'), h('input.edit', { type: 'search', placeholder: o.hint, 'aria-label': o.hint, oninput: ev => { q = ev.target.value; draw(); } })), found, rest));
+  draw();
+  return box;
+}
+// Список і кнопка: сам вибір у списку ще нічого не змінює.
+function chooser(label, button, list, fn) {
+  if (!list.length) return null;
+  const sel = h('select', h('option', { value: '' }, T('виберіть')), list.map(([v, l]) => h('option', { value: v }, l))), go = act(button, () => fn(sel.value, sel.selectedOptions[0].textContent), '.ghost');
+  const b = go.querySelector('button'); b.disabled = true; sel.onchange = () => { b.disabled = !sel.value; };
+  return h('div.give', h('label.give', label, sel), go);
+}
+const nameOf = p => p.name || p.email;
+const changes = (was, now) => { const plus = [...now].filter(x => !was.has(x)), minus = [...was].filter(x => !now.has(x)); return { plus, minus, any: plus.length + minus.length > 0 }; };
+const signed = c => [c.plus.length && '+' + c.plus.length, c.minus.length && '−' + c.minus.length].filter(Boolean).join(', ');
+
 const day = d => d ? new Date(d).toLocaleString(LANG, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
-let team = ''; // вибрана група в списку робіт
 async function list(msg) {
-  let rows, groups;
-  try { [me, rows, groups] = await Promise.all([rpc('t_me'), rpc('t_attempts'), rpc('t_groups')]); }
-  catch (e) { return isCode(e, 'not_teacher') ? location.replace('./') : login(oops(e)); }
-  const g = groups.find(x => x.id === team);
-  rows = rows.filter(a => a.started && (!g || g.members.includes(a.user)));
+  let teams, crew = [], d;
+  const st = kept.list = kept.list || { tab: null, q: '', group: '', teacher: '', n: PAGE };
+  const load = () => rpc('t_works', { p_tab: st.tab, p_group: st.group || null, p_teacher: st.teacher || null, p_find: st.q, p_limit: st.n });
+  try {
+    [me, teams] = await Promise.all([rpc('t_me'), rpc('t_groups')]);
+    if (!teams.some(g => g.id === st.group)) st.group = '';
+    if (me.is_admin && teams.length > 1) crew = (await rpc('t_students')).filter(p => p.is_teacher);
+    if (!crew.some(p => p.id === st.teacher)) st.teacher = '';
+    d = await load();
+  } catch (e) { return isCode(e, 'not_teacher') ? location.replace('./') : login(oops(e)); }
   document.getElementById('logout').hidden = false;
-  const ready = rows.filter(a => a.status === 'submitted' && a.graded);
-  show(nav('list'), h('div.part-head', h('h1', T('Роботи')),
-    ready.length > 1 && act(T('Опублікувати всі перевірені (') + ready.length + ')', async () => { await list(await publish(ready.map(a => a.id))); })),
-    typeof msg === 'string' && h('p.notice', { role: 'status' }, msg),
-    groups.length > 0 && rows.length + team.length > 0 && h('label.give', T('Група'), h('select', { onchange: ev => { team = ev.target.value; list(); } }, h('option', { value: '' }, T('усі')), groups.map(x => h('option', { value: x.id, selected: x.id === team }, x.name)))),
-    [[T('Треба перевірити'), a => a.status === 'submitted' && !a.graded, T('Перевірити')], [T('Перевірено, учень ще не бачить'), a => a.status === 'submitted' && a.graded, T('Відкрити'), T('Відкрийте роботу й покажіть результат учневі.')],
-      [T('Проходять зараз'), a => a.status === 'in_progress', T('Відкрити')], [T('Результат видно учневі'), a => a.status === 'published', T('Відкрити')]].map(([name, is, label, hint]) => {
-      const some = rows.filter(is);
-      return some.length > 0 && h('section.rows', h('h2', name, h('span.n', String(some.length))), hint && h('p.soft', hint), some.map(a => h('article.item',
-        h('div.whom', h('b', a.name || a.email), h('small', a.email)),
-        h('div.what', h('span', a.test), h('small', a.status === 'in_progress' ? T('пройдено частин: ') + a.done + T(' з ') + a.parts.length : T('здано ') + day(a.submitted_at))),
-        h('dl.points', SECTIONS.filter(x => a.parts.includes(x)).map(x => h('div', h('dt', NAMES[x]), h('dd', pts(a.scores[x].points)))),
-          a.scores.total !== null && h('div', h('dt', T('Разом')), h('dd', h('b', pts(a.scores.total)), a.scores.max !== 100 && ' / ' + a.scores.max))),
-        h('button.btn.small' + (label === T('Перевірити') ? '' : '.ghost'), { onclick: () => work(a.id) }, label))));
-    }),
-    !rows.length && h('div.empty', h('h2', team ? T('У цій групі робіт ще немає') : T('Робіт ще немає')), h('p', T('Вони з’являться, щойно учень почне завдання.')), h('button.btn.small', { type: 'button', onclick: guard(students) }, T('Дати завдання учням'))),
-    rows.length > 0 && h('p.soft', T('Бали за письмо й говоріння учень бачить після публікації. Завдання без них перевіряються самі, результат видно одразу.')));
+  const row = a => h('article.item',
+    h('div.whom', h('b', nameOf(a)), h('small', a.email), a.groups.length > 0 && h('small', a.groups.join(', '))),
+    h('div.what', h('span', a.test), h('small', d.tab === 'now' ? T('пройдено частин: ') + a.done + T(' з ') + a.parts.length : T('здано ') + day(a.submitted_at))),
+    h('dl.points', SECTIONS.filter(x => a.parts.includes(x)).map(x => h('div', h('dt', NAMES[x]), h('dd', pts(a.scores[x].points)))),
+      a.scores.total !== null && h('div', h('dt', T('Разом')), h('dd', h('b', pts(a.scores.total)), a.scores.max !== 100 && ' / ' + a.scores.max))),
+    h('button.btn.small' + (d.tab === 'todo' ? '' : '.ghost'), { onclick: () => work(a.id) }, d.tab === 'todo' ? T('Перевірити') : T('Відкрити')));
+  const body = h('div.list'), tabs = h('div.tabs.states', { role: 'group', 'aria-label': T('Розділи') }), all = h('span'), err = h('p.err', { role: 'alert' });
+  const draw = () => {
+    tabs.replaceChildren(...[['todo', T('Треба перевірити')], ['ready', T('Перевірено, учень ще не бачить')], ['now', T('Проходять зараз')], ['done', T('Результат видно учневі')]].map(([k, name]) =>
+      h('button', { type: 'button', 'aria-pressed': k === d.tab, onclick: () => { st.tab = k; st.n = PAGE; again(); } }, name, h('small', String(d.counts[k] || 0)))));
+    all.replaceChildren(...(d.ready.length > 1 ? [danger(T('Опублікувати всі в списку (') + d.ready.length + ')', T('Учні одразу побачать бали й отримають листи. Опублікувати?'), async () => { await list(await publish(d.ready)); })] : []));
+    const more = (d.counts[d.tab] || 0) - d.rows.length;
+    body.replaceChildren(...(d.rows.length ? d.rows.map(row) : [h('p.nil', st.q || st.group || st.teacher ? T('Нічого не знайдено. Змініть пошук або фільтр.') : T('Тут поки порожньо.'))]),
+      ...(more > 0 ? [h('button.btn.small.ghost.more', { type: 'button', onclick: () => { st.n += PAGE; again(); } }, T('Показати ще (') + more + ')')] : []));
+  };
+  // Відповіді можуть прийти не за порядком: показуємо лише останню.
+  let turn = 0, timer;
+  const again = async () => { const my = ++turn; err.textContent = ''; try { const x = await load(); if (my === turn) { d = x; draw(); } } catch (e) { if (my === turn) err.textContent = oops(e); } };
+  const filter = (key, label, items) => items.length > 1 && h('label.give', label, h('select', { onchange: ev => { st[key] = ev.target.value; st.n = PAGE; again(); } }, h('option', { value: '' }, T('усі')), items.map(([v, l]) => h('option', { value: v, selected: st[key] === v }, l))));
+  draw();
+  show(nav('list'), h('div.part-head', h('h1', T('Роботи')), all), typeof msg === 'string' && h('p.notice', { role: 'status' }, msg),
+    d.any ? h('div.listing', tabs, h('div.toolbar', h('input.edit.find', { type: 'search', placeholder: T('Знайти учня чи завдання'), 'aria-label': T('Знайти учня чи завдання'), value: st.q, oninput: ev => { st.q = ev.target.value; st.n = PAGE; clearTimeout(timer); timer = setTimeout(again, 250); } }),
+      filter('group', T('Група'), inOrder(teams).map(g => [g.id, g.name])), filter('teacher', T('Викладач'), crew.map(p => [p.id, nameOf(p)]))), err, h('section.rows', body),
+      h('p.soft', T('Бали за письмо й говоріння учень бачить після публікації. Завдання без них перевіряються самі, результат видно одразу.')))
+      : h('div.empty', h('h2', T('Робіт ще немає')), h('p', T('Вони з’являться, щойно учень почне завдання.')), h('button.btn.small', { type: 'button', onclick: guard(groups) }, T('Дати завдання учням'))));
 }
 
 async function work(id) {
@@ -317,34 +397,115 @@ const fullExam = () => {
 };
 
 async function tests() {
-  let rows, people;
-  try { [rows, people] = await Promise.all([rpc('t_tests'), rpc('t_students')]); } catch (e) { return show(nav('tests'), h('p.notice', oops(e))); }
-  const visible = rows.filter(t => !t.is_hidden), hidden = rows.filter(t => t.is_hidden);
-  const slot = h('div');
-  const make = { exam: fullExam, task: () => ({ kind: 'task', tracks: [], sections: {} }), material: () => ({ kind: 'material', blocks: [] }) };
-  const about = { task: T('Одне чи кілька завдань на вибір: будь-яка Tarea з DELE B2 або своє.'), material: T('Текст, посилання, PDF, зображення чи презентація. Без питань і балів.'), exam: T('Усі 14 завдань справжнього екзамену з інструкціями й часом. Лишається вписати тексти, питання й додати аудіо.') };
-  const adding = () => slot.replaceChildren(h('section.card', h('h2', T('Що додати?')),
-    form([h('div.kinds', ['task', 'exam', 'material'].map((k, i) => h('label.kind', h('input', { type: 'radio', name: 'kind', value: k, checked: i === 0 }), h('span', h('b', k === 'exam' ? KINDS.full : KINDS[k]), h('small', about[k]))))),
-      field(T('Назва, яку побачить учень'), { name: 'title', type: 'text', required: true, maxlength: 120, autocomplete: 'off' })], T('Створити'), async f => {
-      await edit(await rpc('t_create_test', { p_title: f.get('title'), p_content: make[f.get('kind')]() }));
-    }, oops), h('button.linkbtn', { type: 'button', onclick: () => slot.replaceChildren() }, T('Скасувати'))));
-  show(nav('tests'), h('div.part-head', h('h1', T('Матеріали')), h('button.btn.small', { type: 'button', onclick: adding }, T('Додати'))), slot,
-    visible.length > 0 && h('section.rows', visible.map(t => {
-      const lack = allLacks(material(t)), n = people.filter(p => p.attempts.some(a => a.test === t.id)).length;
-      return h('article.item.stuff', h('div.whom', h('button.name', { type: 'button', onclick: () => edit(t.id) }, t.title), h('small', KINDS[kindOf(t.content)])),
-        h('div.what', h('span', h('span.state' + (lack ? '' : '.published'), lack ? T('не готово') : T('готово'))), lack && h('small', T('Бракує: ') + lack)),
-        h('div.what', h('span', n ? T('Дано людям: ') + n : T('Нікому не дано')), t.is_open && h('small', T('відкрито за кодом'))),
-        h('div.does', h('button.btn.small.ghost', { type: 'button', onclick: () => edit(t.id) }, T('Редагувати')), h('button.btn.small.ghost', { type: 'button', onclick: () => edit(t.id, 'who') }, T('Дати учням')),
-          danger(T('Прибрати'), T('Зникне зі списку разом із роботами. Повернути можна будь-коли.'), async () => { await rpc('t_hide_test', { p_test: t.id, p_on: true }); await tests(); })));
-    })),
-    !visible.length && h('div.empty', h('h2', T('Матеріалів ще немає')), h('p', T('Натисніть «Додати» й виберіть: завдання, повний тест чи файл для учнів.'))),
-    hidden.length > 0 && h('details', h('summary', T('Прибрані (') + hidden.length + ')'), h('ul.files', hidden.map(t => h('li', h('b', t.title), act(T('Повернути'), async () => { await rpc('t_hide_test', { p_test: t.id, p_on: false }); await tests(); }, '.ghost'))))));
+  let rows;
+  try { rows = await rpc('t_library'); } catch (e) { return show(nav('tests'), h('p.notice', oops(e))); }
+  const lacking = new Map(), cells = new Map();
+  const fill = t => { const c = cells.get(t.id), lack = lacking.get(t.id); if (c && lack !== undefined) c.replaceChildren(h('span', h('span.state' + (lack ? '' : '.published'), lack ? T('не готово') : T('готово'))), ...(lack ? [h('small', T('Бракує: ') + lack)] : [])); };
+  // Чи все заповнено, видно лише з повного вмісту: беремо його для рядків на екрані.
+  const check = async some => {
+    some.forEach(fill);
+    const ids = some.filter(t => !lacking.has(t.id)).map(t => t.id); if (!ids.length) return;
+    try { (await rpc('t_tests', { p_ids: ids })).forEach(t => { lacking.set(t.id, allLacks(material(t))); fill(t); }); } catch (e) { /* список працює й без цієї позначки */ }
+  };
+  const row = t => { const cell = h('div.what'); cells.set(t.id, cell); return h('article.item.stuff', h('div.whom', t.is_hidden ? h('b', t.title) : h('button.name', { type: 'button', onclick: () => edit(t.id) }, t.title), h('small', KINDS[t.kind] + (t.author ? ', ' + t.author : ''))), cell,
+    h('div.what', h('span', t.given ? T('Дано людям: ') + t.given : T('Нікому не дано')), t.is_open && h('small', T('відкрито за кодом'))),
+    t.is_hidden ? h('div.does', act(T('Повернути'), async () => { await rpc('t_hide_test', { p_test: t.id, p_on: false }); await tests(); toast(T('Повернуто: ') + t.title); }, '.ghost'))
+      : h('div.does', h('button.btn.small.ghost', { type: 'button', onclick: () => edit(t.id) }, T('Редагувати')), h('button.btn.small.ghost', { type: 'button', onclick: () => edit(t.id, 'who') }, T('Дати учням')),
+        danger(T('Копія'), T('Створити копію з тими самими текстами й відповідями?'), () => copy(t.id)),
+        danger(T('Прибрати'), T('Зникне зі списку разом із роботами. Повернути можна будь-коли.'), async () => { await rpc('t_hide_test', { p_test: t.id, p_on: true }); await tests(); toast(T('Прибрано: ') + t.title); }))); };
+  const is = (...k) => t => !t.is_hidden && k.includes(t.kind);
+  show(nav('tests'), h('div.part-head', h('h1', T('Матеріали')), h('button.btn.small', { type: 'button', onclick: create }, T('Додати матеріал'))),
+    rows.length > 0 && listing('tests', rows, { row, hint: T('Знайти за назвою чи автором'), find: t => t.title + ' ' + (t.author || ''), onDraw: (some, seen) => check(seen),
+      tabs: [['all', T('Усі'), is('full', 'task', 'material')], ['task', T('Завдання й тести'), is('full', 'task')], ['material', T('Файли й тексти'), is('material')], ['gone', T('Прибрані'), t => t.is_hidden]],
+      filters: [{ key: 'who', label: T('Автор'), list: [...new Set(rows.map(t => t.author).filter(Boolean))].sort().map(x => [x, x]), is: (t, v) => t.author === v }] }),
+    !rows.length && h('div.empty', h('h2', T('Матеріалів ще немає')), h('p', T('Натисніть «Додати матеріал» і виберіть завдання DELE B2, повний тест або свої файли.'))));
+}
+// Копія має власні файли: інакше заміна запису в копії змінила б оригінал.
+async function copy(from) {
+  const [t] = await rpc('t_tests', { p_ids: [from] });
+  const content = structuredClone(t.content), title = (t.title + T(' (копія)')).slice(0, 120), id = await rpc('t_create_test', { p_title: title, p_content: content });
+  const move = async (bucket, src, to) => { const x = await sb.storage.from(bucket).download(src); if (x.error) throw x.error; const { error } = await sb.storage.from(bucket).upload(to, x.data, { contentType: x.data.type }); if (error) throw error; };
+  const files = (content.blocks || partsOf(content).flatMap(s => content.sections[s].tasks.flatMap(allBlocks))).filter(b => b.path), absent = new Set(t.missing.audio);
+  try {
+    for (const track of content.tracks || []) if (!absent.has(track)) await move('audio', t.id + '/' + track, id + '/' + track);
+    for (const b of files) { const to = id + '/' + uid(); await move('files', b.path, to); b.path = to; }
+    await rpc('t_save_material', { p_test: id, p_title: title, p_code: null, p_content: content, p_keys: t.keys });
+  } catch (e) { await rpc('t_hide_test', { p_test: id, p_on: true }); throw e; }
+  await edit(id); toast(T('Копію створено. Змініть назву й вміст.'));
+}
+
+// ---------- новий матеріал ----------
+const TITLES = { lectura: 'Comprensión de lectura', auditiva: 'Comprensión auditiva', escrita: 'Expresión escrita', oral: 'Expresión oral' };
+const TYPES = '.pdf,.doc,.docx,.ppt,.pptx,image/*,audio/*,video/mp4';
+// Спершу вибираємо, що додати, і лише кнопка «Створити» щось записує.
+function create() {
+  let pick = null, own = false; const files = [], err = h('p.err', { role: 'alert' });
+  const title = h('input.edit', { type: 'text', maxlength: 120, autocomplete: 'off', 'aria-label': T('Назва, яку побачить учень'), placeholder: T('Назва, яку побачить учень'), oninput: () => { own = true; unsaved = true; ready(); } });
+  const note = h('span.unsaved'), go = act(T('Створити'), make), button = go.querySelector('button'), chosen = h('ul.files');
+  const options = [];
+  const option = (cls, name, about, x) => { const b = h('button.model' + cls, { type: 'button', 'aria-pressed': 'false', onclick: () => choose(x, b) }, h('b', name), h('small', about)); options.push(b); return b; };
+  function ready() { button.disabled = !pick || !title.value.trim() || pick.files && !files.length; note.textContent = pick ? '' : T('Виберіть, що додати.'); }
+  function choose(x, b) {
+    pick = x; unsaved = true; options.forEach(o => o.setAttribute('aria-pressed', o === b));
+    if (!own) title.value = x.title; if (!x.files) { files.length = 0; drawFiles(); }
+    ready();
+  }
+  const drawFiles = () => { chosen.replaceChildren(...files.map(f => h('li', h('b', f.name), h('button.linkbtn', { type: 'button', onclick: () => { files.splice(files.indexOf(f), 1); drawFiles(); ready(); } }, T('Прибрати'))))); };
+  const take = list => {
+    const big = [...list].filter(f => f.size > 50 * 1024 * 1024); err.textContent = big.length ? T('Понад 50 МБ, тому не додано: ') + big.map(f => f.name).join(', ') : '';
+    files.push(...[...list].filter(f => !big.includes(f))); if (!files.length) return;
+    choose({ files: true, title: files[0].name.replace(/\.[^.]+$/, '') }); drawFiles();
+  };
+  async function make() {
+    err.textContent = '';
+    const name = title.value.trim();
+    if (!pick.files) { const c = pick.content(); const id = await rpc('t_create_test', { p_title: name, p_content: c }); unsaved = false; await edit(id); return toast(T('Створено. Заповніть і натисніть «Зберегти».')); }
+    const id = await rpc('t_create_test', { p_title: name, p_content: { kind: 'material', blocks: [] } }), blocks = [], bad = [];
+    for (const [i, f] of files.entries()) {
+      note.textContent = T('Завантажую ') + (i + 1) + T(' з ') + files.length + '…';
+      const path = id + '/' + uid(), { error } = await sb.storage.from('files').upload(path, f, { contentType: f.type });
+      error ? bad.push(f.name) : blocks.push({ t: 'file', name: f.name, path });
+    }
+    await rpc('t_save_material', { p_test: id, p_title: name, p_code: null, p_content: { kind: 'material', blocks }, p_keys: { lectura: {}, auditiva: {} } });
+    unsaved = false; await edit(id, bad.length ? undefined : 'who');
+    toast(bad.length ? T('Не завантажилось: ') + bad.join(', ') : T('Створено. Тепер виберіть, кому це дати.'));
+  }
+  const task = (s, k) => ({ title: k.name === EMPTY.name ? TITLES[s] : TITLES[s] + ', ' + k.name, content: () => { const c = { kind: 'task', tracks: [], sections: {} }; addTask(c, s, k); renumberSection(c, s); return listTracks(c); } });
+  const drop = h('label.drop', h('span', h('b', T('Перетягніть файли сюди або натисніть, щоб вибрати')), h('small', T('Можна кілька одразу: PDF, Word, PowerPoint, зображення, аудіо чи MP4. До 50 МБ кожен.'))), h('input.sr', { type: 'file', multiple: true, accept: TYPES, onchange: ev => { take(ev.target.files); ev.target.value = ''; } }));
+  drop.ondragover = ev => { ev.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = ev => { ev.preventDefault(); drop.classList.remove('over'); take(ev.dataTransfer.files); };
+  show(nav('tests'), back(T('Усі матеріали'), tests), h('h1', T('Новий матеріал')),
+    h('section.card', h('h2', T('Файли й тексти')), drop, chosen,
+      h('div.models', option('', T('Текст або посилання'), T('Стаття, правило, відео з YouTube. Без питань і балів.'), { title: '', content: () => ({ kind: 'material', blocks: [text()] }) }))),
+    h('section.card', h('h2', T('Завдання DELE B2')), h('p.soft', T('Інструкція іспанською, кількість питань і час уже стоять. Інші завдання можна додати пізніше.')),
+      h('div.columns', SECTIONS.map(s => h('div.column', h('h3', NAMES[s]), [...TAREAS[s], BLANK[s]].map(k => option('', k.name, k.about, task(s, k))))))),
+    h('section.card', h('h2', KINDS.full), h('div.models', option('', T('Усі 14 завдань'), T('Чотири частини з інструкціями й часом, як на екзамені. Лишається вписати тексти, питання й додати аудіо.'), { title: 'Examen DELE B2', content: fullExam }))),
+    err, h('div.savebar', title, note, go));
+  ready(); window.scrollTo(0, 0);
+}
+
+// Питання, вставлені текстом: «1. Питання», далі «a) варіант». Правильний позначено зірочкою або рядком «1a 2c».
+function parseQuestions(raw) {
+  const out = []; let q = null;
+  const key = /^[^\d]*((?:\d+\s*[-–.:)]?\s*[a-f](?![a-zà-ÿ])[\s,;.]*)+)$/i;
+  raw.replace(/\u00a0/g, ' ').split('\n').flatMap(l => /^\s*\*?\s*\(?a[.)]/i.test(l) ? l.split(/\s+(?=\*?\s*\(?[b-f][.)]\s)/i) : [l]).map(l => l.trim()).filter(Boolean).forEach(l => {
+    const k = l.match(key);
+    if (k && out.length) { for (const [, n, v] of k[1].matchAll(/(\d+)\s*[-–.:)]?\s*([a-f])/gi)) { const x = out.find(y => y.n === +n); if (x) x.key = v.toLowerCase(); } return; }
+    const o = l.match(/^(\*?)\s*\(?([a-f])[.)]\s*(.*?)\s*(\*?)$/i);
+    if (o && q) { const v = LETTERS[q.o.length]; q.o.push([v, o[3]]); if (o[1] || o[4]) q.key = v; return; }
+    const n = l.match(/^(\d+)\s*[.)]\s*(.+)$/);
+    if (n) { out.push(q = { n: +n[1], q: n[2], o: [] }); return; }
+    if (q && q.o.length) q.o[q.o.length - 1][1] += ' ' + l; else if (q) q.q += ' ' + l;
+  });
+  return out.filter(x => x.o.length > 1 && x.o.length < 7);
 }
 
 // Один матеріал: його вміст таким, як його бачить учень, і кому його дано.
 async function edit(id, part) {
-  let row, people, groups;
-  try { const [rows, ppl, gr] = await Promise.all([rpc('t_tests'), rpc('t_students'), rpc('t_groups')]); row = rows.find(t => t.id === id); people = ppl; groups = gr; }
+  let row, people, groups, had;
+  const audience = () => Promise.all([rpc('t_students'), rpc('t_groups'), rpc('t_given', { p_test: id })]).then(([p, g, a]) => { people = p; groups = inOrder(g); had = new Map(a.map(x => [x.user, x])); });
+  try { [[row]] = await Promise.all([rpc('t_tests', { p_ids: [id] }), audience()]); }
   catch (e) { return show(nav('tests'), h('p.notice', oops(e))); }
   const m = material(row), gaps = new Map();
   const started = row.started; // рахуємо всіх, а не лише учнів своїх груп
@@ -362,11 +523,11 @@ async function edit(id, part) {
       if (heads[s]) heads[s].textContent = l.length ? T('Бракує: ') + l.join(', ') : T('Усе заповнено.');
     });
     if (marks.body) marks.body.textContent = allLacks(m) ? T('бракує') : T('готово');
-    if (marks.who) marks.who.textContent = String(people.filter(p => p.attempts.some(a => a.test === id)).length);
+    if (marks.who) marks.who.textContent = String(wanted.men.size);
     warn.textContent = allLacks(m) && T('Ще не все заповнено, і учень побачить це таким, як є зараз. Бракує: ') + allLacks(m) + '.';
     warn.hidden = !allLacks(m);
   };
-  const touch = () => { unsaved = true; note.textContent = T('Є незбережені зміни'); delete note.dataset.warned; refresh(); };
+  const touch = () => { unsaved = true; const [g, p] = moved(); note.textContent = T('Є незбережені зміни') + (g.any ? T(', групи: ') + signed(g) : '') + (p.any ? T(', люди: ') + signed(p) : ''); delete note.dataset.warned; refresh(); };
 
   // ----- зміни будови -----
   const renumber = s => { const keys = renumberSection(m.content, s, m.keys[s]); if (m.keys[s]) m.keys[s] = keys; };
@@ -377,7 +538,32 @@ async function edit(id, part) {
   const cut = (list, x) => list.splice(list.indexOf(x), 1);
 
   // ----- поля -----
-  const line = (o, k, label) => h('input.edit', { type: 'text', 'aria-label': label, placeholder: label, lang: 'es', value: o[k] || '', oninput: ev => { o[k] = ev.target.value; touch(); } });
+  // many отримує рядки, коли вставили одразу кілька: кожен стає окремим пунктом.
+  const line = (o, k, label, many) => h('input.edit', { type: 'text', 'aria-label': label, placeholder: label, lang: 'es', value: o[k] || '', oninput: ev => { o[k] = ev.target.value; touch(); },
+    onpaste: many && (ev => { const x = ev.clipboardData.getData('text/plain').split('\n').map(v => v.trim()).filter(Boolean); if (x.length > 1) { ev.preventDefault(); many(x); } }) });
+  // Розкладає вставлені рядки по пунктах, починаючи з i. Номери й літери на початку рядка прибираємо.
+  const spread = (s, list, k, i, fresh, most) => rows => change(s, () => rows.map(x => x.replace(/^(\d+|[a-jA-J])\s*[.)]\s*/, '')).forEach((x, j) => {
+    if (!list[i + j]) { if (!free || list.length >= most) return; list.push(fresh()); }
+    list[i + j][k] = x;
+  }));
+  // Питання цілим блоком із документа.
+  const importer = (s, b) => {
+    const err = h('p.err', { role: 'alert' }), seen = h('span.soft');
+    const area = h('textarea.edit', { rows: 9, lang: 'es', 'aria-label': T('Питання текстом'), placeholder: '1. ¿Qué dice el texto?\na) ...\n*b) ...\nc) ...' });
+    area.oninput = () => { const x = parseQuestions(area.value); err.textContent = ''; seen.textContent = area.value.trim() ? T('Знайдено питань: ') + x.length + T(', з відповіддю: ') + x.filter(y => y.key).length : ''; };
+    const insert = () => {
+      const found = parseQuestions(area.value);
+      if (!found.length) { err.textContent = T('Не бачу питань. Кожне має починатися з номера, а варіанти з літер a, b, c.'); return; }
+      const blank = b.items.every(q => !q.q.trim() && q.o.every(o => !o[1].trim()));
+      change(s, () => {
+        if (blank) b.items.length = 0;
+        found.forEach((y, i) => { const n = 9000 + i; b.items.push({ n, q: y.q, o: y.o }); if (y.o.some(o => o[0] === y.key)) m.keys[s][n] = y.key; });
+      });
+      toast(T('Вставлено питань: ') + found.length);
+    };
+    return h('details.import', h('summary', T('Вставити питання з документа')), h('p.soft', T('Скопіюйте питання з Word чи PDF. Правильний варіант позначте зірочкою або додайте в кінці рядок відповідей: 1b 2a 3c.')), area,
+      h('div.act', h('button.btn.small.ghost', { type: 'button', onclick: insert }, T('Вставити')), seen), err);
+  };
   const area = (value, label, put, hint) => h('label.write', label, hint && h('span.soft', hint), h('textarea.edit', { lang: 'es', rows: Math.min(18, Math.max(3, Math.ceil(value.length / 75) + (value.match(/\n/g) || []).length)), value, oninput: ev => { put(ev.target.value); touch(); } }));
   const number = (o, k, label, min, max, each = 1) => h('label.write', label, h('input', { type: 'number', min, max, value: o[k] / each, oninput: ev => { o[k] = Math.round(+ev.target.value * each); touch(); } }));
   const paragraphs = b => v => { b.p = v.split(/\n\s*\n/).map(x => x.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean); if (!b.p.length) b.p = ['']; };
@@ -484,7 +670,7 @@ async function edit(id, part) {
       case 'text': return h('div.editbox', gone, typeof b.title === 'string' && line(b, 'title', b.opt ? T('Заголовок, якщо потрібен') : T('Заголовок тексту')), area(b.p.join('\n\n'), T('Текст'), paragraphs(b), T('Абзаци розділяйте порожнім рядком.')));
       case 'list': {
         const linked = () => t.blocks.filter(x => b.id && x.from === b.id).flatMap(x => x.items.map(q => q.n));
-        return h('div.editbox', gone || h('b', b.title), gone && line(b, 'title', T('Заголовок, якщо потрібен')), b.items.map((x, i) => h('div.option', h('b', x[0]), line(x, 1, T('Варіант ') + x[0]), free && b.items.length > 2 && cross(T('Прибрати варіант ') + x[0], () => dropOption(s, b.items, i, linked())))),
+        return h('div.editbox', gone || h('b', b.title), gone && line(b, 'title', T('Заголовок, якщо потрібен')), b.items.map((x, i) => h('div.option', h('b', x[0]), line(x, 1, T('Варіант ') + x[0], spread(s, b.items, 1, i, () => [LETTERS[b.items.length].toUpperCase(), ''], 10)), free && b.items.length > 2 && cross(T('Прибрати варіант ') + x[0], () => dropOption(s, b.items, i, linked())))),
           free && b.items.length < 10 && h('div', drop(T('+ варіант'), () => change(s, () => b.items.push([LETTERS[b.items.length].toUpperCase(), ''])))));
       }
       case 'image': return h('div.editbox', gone, picture(b));
@@ -496,10 +682,10 @@ async function edit(id, part) {
         free && b.items.length < 3 && h('div', add(T('варіант'), () => change(s, () => b.items.push(newOption(LETTERS[b.items.length]))))));
       case 'bullets': return h('div.editbox', gone, area(b.items.join('\n'), T('Пункти'), v => { b.items = v.split('\n').map(x => x.trim()).filter(Boolean); if (!b.items.length) b.items = ['']; }, T('Кожен пункт з нового рядка.')));
       case 'choice': return h('div.group-box', gone, b.items.map(q => h('div.editbox', typeof q.h === 'string' && line(q, 'h', T('Підзаголовок')), h('div.option', h('b', q.n + '.'), line(q, 'q', T('Питання ') + q.n), dropQ(q)), optionRows(s, q))),
-        free && h('div', add(T('питання'), () => change(s, () => b.items.push(newQuestion())))));
+        free && h('div', add(T('питання'), () => change(s, () => b.items.push(newQuestion())))), free && importer(s, b));
       case 'grid': return h('div.editbox', gone, named(b) && [h('b', T('Варіанти')), b.o.map((o, i) => h('div.option', h('b', o[0]), line(o, 1, T('Підпис ') + o[0]), free && b.o.length > 2 && cross(T('Прибрати варіант ') + o[0], () => dropOption(s, b.o, i, b.items.map(q => q.n)))))],
         free && !b.from && b.o.length < 10 && h('div', drop(T('+ варіант'), () => change(s, () => b.o.push([LETTERS[b.o.length].toUpperCase(), ''])))),
-        b.items.map(q => h('div.gridq', h('div.option', h('b', q.n + '.'), line(q, 'q', T('Питання ') + q.n), dropQ(q)), h('div.letters', b.o.map(([v]) => right(s, q.n, v))))),
+        b.items.map((q, i) => h('div.gridq', h('div.option', h('b', q.n + '.'), line(q, 'q', T('Питання ') + q.n, spread(s, b.items, 'q', i, () => ({ n: 0, q: '' }), 40)), dropQ(q)), h('div.letters', b.o.map(([v]) => right(s, q.n, v))))),
         free && h('div', add(T('питання'), () => change(s, () => b.items.push({ n: 0, q: '' })))));
       case 'gaps': {
         const qs = allQuestions({ tasks: [{ blocks: [b] }] });
@@ -599,36 +785,23 @@ async function edit(id, part) {
   };
 
   // ----- кому дати -----
-  const who = () => {
-    const list = h('ul.files'), teams = h('ul.files'), err = h('p.err', { role: 'alert' });
-    const give = async fn => {
-      err.textContent = '';
-      try { await fn(); } catch (e) { err.textContent = oops(e); }
-      try { [people, groups] = await Promise.all([rpc('t_students'), rpc('t_groups')]); } catch (e) { err.textContent = oops(e); }
-      draw(); refresh();
-    };
-    const one = (ids, on) => give(() => rpc('t_assign', { p_test: id, p_users: ids, p_on: on }));
-    const all = h('span');
-    const draw = () => {
-      const rest = people.filter(p => !p.is_teacher && !p.attempts.some(a => a.test === id));
-      all.replaceChildren(...(rest.length > 1 ? [act(T('Дати всім учням (') + rest.length + ')', () => one(rest.map(p => p.id), true), '.ghost')] : []));
-      teams.hidden = !groups.length;
-      teams.replaceChildren(...groups.map(g => h('li', h('label.person', h('input', { type: 'checkbox', checked: g.tests.includes(id), onchange: ev => { ev.target.disabled = true; give(() => rpc('t_group_test', { p_group: g.id, p_test: id, p_on: ev.target.checked })); } }),
-        h('span', h('b', g.name), h('small', T('група, учнів: ') + g.members.length))), h('span.state' + (g.tests.includes(id) ? '.published' : '.none'), g.tests.includes(id) ? T('дано групі') : T('не дано')))));
-      list.replaceChildren(...people.map(p => {
-        const a = p.attempts.find(x => x.test === id);
-        return h('li', h('label.person', h('input', { type: 'checkbox', checked: !!a, disabled: !!a && (a.started || a.status !== 'in_progress'), onchange: ev => { ev.target.disabled = true; one([p.id], ev.target.checked); } }),
-          h('span', h('b', p.name || p.email), h('small', p.email + (p.is_teacher ? T(', викладач') : p.access ? '' : T(', доступ закрито'))))), h('span.state' + (a ? '.published' : '.none'), STATE(a, m.kind)));
-      }));
-    };
-    draw();
-    return [warn, h('section.card', h('div.part-head', h('h2', T('Кому дати')), all),
-      h('p', T('Поставте позначку біля групи чи учня, і матеріал одразу з’явиться в кабінеті. Код не потрібен.')), err, teams, list,
-      h('p.soft', me.is_admin ? T('Немає потрібної людини? Надішліть їй адресу ') + new URL('./', location.href).href + T('. Вона з’явиться тут, коли зареєструється й підтвердить пошту.') : T('Тут лише учні ваших груп. Додати людину в групу може адміністратор.'))),
-      me.is_admin && h('details', h('summary', T('Відкрити для всіх, хто знає код')), h('section.card', h('p', T('Тоді це бачать усі зареєстровані, а відкрити можна лише з кодом.')),
-        h('label.write', T('Код доступу'), h('input', { type: 'text', value: m.code, minlength: 6, autocomplete: 'off', oninput: ev => { m.code = ev.target.value; touch(); } })),
-        act(m.open ? T('Закрити вхід за кодом') : T('Відкрити за кодом'), async () => { if (unsaved && !await save()) return; await rpc('t_set_open', { p_test: id, p_open: !m.open }); await edit(id, 'who'); }, '.ghost')))];
+  // Позначене тут набуває сили разом із кнопкою «Зберегти».
+  const given = {}, wanted = {};
+  const reset = () => {
+    given.teams = new Set(groups.filter(g => g.tests.includes(id)).map(g => g.id)); given.men = new Set(had.keys());
+    wanted.teams = new Set(given.teams); wanted.men = new Set(given.men);
   };
+  reset();
+  const moved = () => [changes(given.teams, wanted.teams), changes(given.men, wanted.men)];
+  const who = () => [warn,
+    h('section.card', h('h2', T('Групи')), h('p.soft', T('Матеріал отримають усі учні групи й ті, хто приєднається до неї пізніше. Код не потрібен.')),
+      groups.length ? picker({ items: groups.map(g => ({ id: g.id, label: g.name, sub: T('учнів: ') + g.members.length })), was: given.teams, now: wanted.teams, edit: true, change: touch, hint: T('Знайти групу'), none: T('Жодній групі ще не дано.') }) : h('p', T('Груп ще немає.'))),
+    h('section.card', h('h2', T('Окремі люди')), picker({ was: given.men, now: wanted.men, edit: true, change: touch, hint: T('Знайти за ім’ям чи поштою'), none: T('Нікому ще не дано.'),
+      items: people.map(p => { const a = had.get(p.id); return { id: p.id, label: nameOf(p), sub: p.email + (p.is_teacher ? T(', викладач') : p.access ? '' : T(', доступ закрито')), tag: a && h('span.state.none', STATE(a, m.kind)), fixed: !!a && (a.started || a.status !== 'in_progress') }; }) }),
+      h('p.soft', me.is_admin ? T('Немає потрібної людини? Надішліть їй адресу ') + new URL('./', location.href).href + T('. Вона з’явиться тут, коли зареєструється й підтвердить пошту.') : T('Тут лише учні ваших груп. Додати людину в групу може адміністратор.'))),
+    me.is_admin && h('details', h('summary', T('Відкрити для всіх, хто знає код')), h('section.card', h('p', T('Тоді це бачать усі зареєстровані, а відкрити можна лише з кодом.')),
+      h('label.write', T('Код доступу'), h('input', { type: 'text', value: m.code, minlength: 6, autocomplete: 'off', oninput: ev => { m.code = ev.target.value; touch(); } })),
+      act(m.open ? T('Закрити вхід за кодом') : T('Відкрити за кодом'), async () => { if (unsaved && !await save()) return; await rpc('t_set_open', { p_test: id, p_open: !m.open }); await edit(id, 'who'); }, '.ghost')))];
 
   const save = async () => {
     const lost = [...gaps].find(([b, ns]) => ns.some(n => !b.p.join().includes('[[' + n + ']]')));
@@ -639,7 +812,12 @@ async function edit(id, part) {
     if (secs.some(x => x.words && !(x.words[0] >= 1 && x.words[1] >= x.words[0]))) { note.textContent = T('Письмо: перевірте кількість слів.'); return false; }
     if (m.kind === 'task') listTracks(m.content);
     await rpc('t_save_material', { p_test: id, p_title: m.title, p_code: m.code, p_content: m.content, p_keys: m.keys });
-    unsaved = false; note.textContent = T('Збережено'); return true;
+    const [g, p] = moved();
+    if (g.any || p.any) {
+      await rpc('t_give', { p_test: id, p_groups_on: g.plus, p_groups_off: g.minus, p_users_on: p.plus, p_users_off: p.minus });
+      await audience(); reset(); build();
+    }
+    unsaved = false; note.textContent = ''; toast(T('Збережено')); return true;
   };
   function build() {
     gaps.clear(); heads = {}; marks = {};
@@ -671,60 +849,118 @@ async function edit(id, part) {
   build(); window.scrollTo(0, 0);
 }
 
-// ---------- групи й учні ----------
+// ---------- групи ----------
+const inOrder = teams => teams.sort((a, b) => a.name.localeCompare(b.name, LANG, { numeric: true }));
+async function groups() {
+  let everyone, teams;
+  try { [me, everyone, teams] = await Promise.all([rpc('t_me'), rpc('t_students'), rpc('t_groups')]); } catch (e) { return show(nav('groups'), h('p.notice', oops(e))); }
+  const by = new Map(everyone.map(p => [p.id, p])), admin = me.is_admin, teachers = everyone.filter(p => p.is_teacher);
+  const waits = g => g.members.reduce((n, u) => n + (by.has(u) ? by.get(u).waiting : 0), 0);
+  const lead = g => g.teacher && by.has(g.teacher) ? nameOf(by.get(g.teacher)) : '';
+  const row = g => { const n = waits(g); return h('article.item.team', h('div.whom', h('button.name', { type: 'button', onclick: () => group(g.id) }, g.name), admin && h('small', lead(g) || T('викладача не призначено'))),
+    h('span', T('учнів: ') + g.members.length), h('span', T('завдань: ') + g.tests.length), h('span', n > 0 && h('span.state', T('чекає перевірки: ') + n)),
+    h('button.btn.small.ghost', { type: 'button', onclick: () => group(g.id) }, T('Відкрити'))); };
+  show(nav('groups'), h('div.part-head', h('h1', T('Групи')), admin && h('button.btn.small', { type: 'button', onclick: () => group(null) }, T('Створити групу'))),
+    teams.length > 0 && listing('groups', inOrder(teams), { row, hint: T('Знайти групу чи викладача'), find: g => g.name + ' ' + lead(g),
+      filters: admin ? [{ key: 'teacher', label: T('Викладач'), list: [...teachers.map(p => [p.id, nameOf(p)]), ['none', T('не призначено')]], is: (g, v) => v === 'none' ? !g.teacher : g.teacher === v }] : [] }),
+    !teams.length && h('div.empty', h('h2', admin ? T('Груп ще немає') : T('У вас ще немає групи')), h('p', admin ? T('Створіть групу, виберіть викладача й додайте учнів. Що дано групі, те отримає кожен її учень.') : T('Групу й учнів вам призначає адміністратор. Завдання можна створювати вже зараз.'))));
+}
+// Одна група. Усі зміни лишаються чернеткою, доки не натиснуто «Зберегти».
+async function group(id) {
+  let everyone, teams, library;
+  try { [everyone, teams, library] = await Promise.all([rpc('t_students'), rpc('t_groups'), rpc('t_library').then(x => x.filter(t => !t.is_hidden))]); } catch (e) { return show(nav('groups'), h('p.notice', oops(e))); }
+  const g = id ? teams.find(x => x.id === id) : { name: '', teacher: null, members: [], tests: [] };
+  if (!g) return groups();
+  const admin = me.is_admin, teachers = everyone.filter(p => p.is_teacher), known = new Set(library.map(t => t.id));
+  const was = { name: g.name, teacher: g.teacher || '', members: new Set(g.members), tests: new Set(g.tests.filter(t => known.has(t))) };
+  const now = { name: was.name, teacher: !id && teachers.length === 1 ? teachers[0].id : was.teacher, members: new Set(was.members), tests: new Set(was.tests) };
+  const note = h('p.unsaved', { role: 'status' });
+  const go = act(id ? T('Зберегти зміни') : T('Створити групу'), async () => {
+    if (!now.name.trim()) { note.textContent = T('Впишіть назву групи.'); name.focus(); return; }
+    // Прибрані з бібліотеки матеріали лишаються за групою: тут їх не видно.
+    const v = await rpc('t_put_group', { p_id: id, p_name: now.name, p_teacher: now.teacher || null, p_members: [...now.members], p_tests: [...now.tests, ...g.tests.filter(t => !known.has(t))] });
+    unsaved = false; await group(v); toast(id ? T('Зміни збережено') : T('Групу створено'));
+  }), button = go.querySelector('button');
+  const undo = h('button.linkbtn', { type: 'button', onclick: () => { unsaved = false; id ? group(id) : groups(); } }, T('Скасувати'));
+  const change = () => {
+    const a = changes(was.members, now.members), b = changes(was.tests, now.tests);
+    const list = [now.name.trim() !== was.name && T('назва'), now.teacher !== was.teacher && T('викладач'), a.any && T('учні: ') + signed(a), b.any && T('завдання: ') + signed(b)].filter(Boolean);
+    unsaved = list.length > 0; delete note.dataset.warned;
+    note.textContent = !list.length ? '' : (id ? T('Не збережено: ') : T('У новій групі: ')) + list.join(', ');
+    button.disabled = !list.length; undo.hidden = !!id && !list.length;
+  };
+  const elsewhere = new Map();
+  teams.filter(x => x.id !== id).forEach(x => x.members.forEach(u => elsewhere.set(u, [...(elsewhere.get(u) || []), x.name])));
+  const name = h('input', { type: 'text', maxlength: 80, value: now.name, autocomplete: 'off', placeholder: T('Наприклад: п’ятниця 18:00'), oninput: ev => { now.name = ev.target.value; change(); } });
+  const students = everyone.filter(p => !p.is_teacher || was.members.has(p.id)).map(p => ({ id: p.id, label: nameOf(p), sub: [p.email, ...(admin && elsewhere.get(p.id) || [])].join(' · '), tag: !p.access && !p.is_teacher && h('span.state', T('доступ закрито')) }));
+  show(nav('groups'), back(T('Усі групи'), groups), h('h1', g.name || T('Нова група')),
+    admin && h('section.card.about', h('label.write', T('Назва групи'), name),
+      h('label.write', T('Викладач'), h('select', { onchange: ev => { now.teacher = ev.target.value; change(); } }, h('option', { value: '' }, T('не призначено')), teachers.map(p => h('option', { value: p.id, selected: p.id === now.teacher }, nameOf(p)))))),
+    h('div.halves', h('section.card', h('h2', T('Учні')), admin && h('p.soft', T('Новий учень групи отримає все, що їй дано. Коли прибрати учня, його роботи й бали збережуться.')),
+      picker({ items: students, was: was.members, now: now.members, edit: admin, change, hint: T('Знайти за ім’ям чи поштою'), none: T('Учнів у групі ще немає.') })),
+      h('section.card', h('h2', T('Завдання й матеріали')), h('p.soft', T('Це бачить кожен учень групи. Розпочате учнем у нього залишиться.')),
+        picker({ items: library.map(t => ({ id: t.id, label: t.title, sub: KINDS[t.kind] })), was: was.tests, now: now.tests, edit: true, change, hint: T('Знайти за назвою'), none: T('Групі ще нічого не дано.') }))),
+    admin && id && h('div', danger(T('Видалити групу'), T('Учні й дані їм матеріали лишаться. Видалити?'), async () => { await rpc('t_delete_group', { p_id: id }); unsaved = false; await groups(); toast(T('Групу видалено')); })),
+    h('div.savebar', note, undo, go));
+  change(); window.scrollTo(0, 0); if (!id) name.focus();
+}
+
+// ---------- люди ----------
 const opened = new Set(); // чиї рядки розгорнуто, щоб після дії вони не згорталися
-async function students() {
-  let people, rows, groups;
-  try { [people, rows, groups] = await Promise.all([rpc('t_students'), rpc('t_tests'), rpc('t_groups')]); } catch (e) { return show(nav('students'), h('p.notice', oops(e))); }
-  const live = rows.filter(t => !t.is_hidden), err = h('p.err', { role: 'alert' }), y = scrollY;
-  const run = async (name, args) => { err.textContent = ''; try { await rpc(name, args); await students(); scrollTo(0, y); } catch (e) { err.textContent = oops(e); err.scrollIntoView({ block: 'center' }); } };
-  const choose = (label, list, fn) => list.length > 0 && h('label.give', h('select', { 'aria-label': label, onchange: ev => { if (ev.target.value) { ev.target.disabled = true; fn(ev.target.value); } } }, h('option', { value: '' }, '+ ' + label), list.map(([v, l]) => h('option', { value: v }, l))));
-  const who = p => p.name || p.email, slot = h('div'), admin = me.is_admin, teachers = people.filter(p => p.is_teacher), shut = people.filter(p => !p.is_teacher && !p.access);
-  const adding = () => slot.replaceChildren(h('section.card', h('h2', T('Нова група')), form([field(T('Назва групи'), { name: 'name', type: 'text', required: true, maxlength: 80, autocomplete: 'off', placeholder: T('Наприклад: п’ятниця 18:00') })], T('Створити'), async f => { const g = await rpc('t_save_group', { p_id: null, p_name: f.get('name') }); if (teachers.length === 1) await rpc('t_group_teacher', { p_group: g, p_teacher: teachers[0].id }); await students(); }, oops), h('button.linkbtn', { type: 'button', onclick: () => slot.replaceChildren() }, T('Скасувати'))));
-  const rowOf = p => {
-    const mine = p.attempts.map(a => [a, live.find(t => t.id === a.test)]).filter(([, t]) => t), wait = mine.filter(([a]) => a.status === 'submitted').length;
-    const box = h('details.person-row', { open: opened.has(p.id), ontoggle: ev => { ev.target.open ? opened.add(p.id) : opened.delete(p.id); } },
-      h('summary', h('span.whom', h('b', who(p)), h('small', p.email)),
-        h('span.tags', p.is_admin ? h('span.state.none', T('адміністратор')) : p.is_teacher && h('span.state.none', T('викладач')), !p.is_teacher && !p.access && h('span.state', T('доступ закрито')), groups.filter(g => g.members.includes(p.id)).map(g => h('span.state.none', g.name)), wait > 0 && h('span.state', T('чекає перевірки: ') + wait)),
-        h('span.soft', mine.length ? T('завдань: ') + mine.length : T('нічого не дано'))),
-      h('ul.files', mine.map(([a, t]) => h('li', h('span', t.title), h('span.act', h('span.state' + (a.status === 'published' ? '.published' : a.started ? '' : '.none'), STATE(a, kindOf(t.content))),
-        a.started ? h('button.linkbtn', { type: 'button', onclick: () => work(a.id) }, T('Відкрити роботу')) : h('button.linkbtn', { type: 'button', onclick: () => run('t_assign', { p_test: t.id, p_users: [p.id], p_on: false }) }, T('Забрати')))))),
-      h('div.gives', choose(T('Дати завдання'), live.filter(t => !p.attempts.some(a => a.test === t.id)).map(t => [t.id, t.title]), v => run('t_assign', { p_test: v, p_users: [p.id], p_on: true })),
-        admin && !p.is_teacher && choose(T('Додати в групу'), groups.filter(g => !g.members.includes(p.id)).map(g => [g.id, g.name]), v => run('t_group_member', { p_group: v, p_user: p.id, p_on: true }))),
-      admin && !p.is_admin && h('div.rights', p.is_teacher ? danger(T('Забрати права викладача'), T('Людина більше не бачитиме панелі, а її групи лишаться без викладача. Забрати?'), () => run('t_set_teacher', { p_user: p.id, p_on: false }))
-        : [p.access ? danger(T('Закрити доступ'), T('Учень не зможе відкривати завдання й матеріали. Роботи й бали збережуться. Закрити?'), () => run('t_set_access', { p_users: [p.id], p_on: false })) : h('button.btn.small', { type: 'button', onclick: () => run('t_set_access', { p_users: [p.id], p_on: true }) }, T('Відкрити доступ')),
-          danger(T('Зробити викладачем'), T('Людина зможе створювати завдання й перевіряти роботи своїх груп. Дати права?'), () => run('t_set_teacher', { p_user: p.id, p_on: true }))]));
-    box.dataset.find = (who(p) + ' ' + p.email).toLowerCase();
+async function people() {
+  let everyone, teams, library;
+  try { [me, everyone, teams, library] = await Promise.all([rpc('t_me'), rpc('t_students'), rpc('t_groups'), rpc('t_library').then(x => x.filter(t => !t.is_hidden))]); } catch (e) { return show(nav('people'), h('p.notice', oops(e))); }
+  inOrder(teams);
+  const admin = me.is_admin, of = new Map(everyone.map(p => [p.id, []])), isStudent = p => !p.is_teacher;
+  teams.forEach(g => g.members.forEach(u => of.has(u) && of.get(u).push(g)));
+  const chosen = new Set(), bar = h('div.bulk'); let shown = [];
+  const done = async msg => { const y = scrollY; await people(); scrollTo(0, y); toast(msg); };
+  const give = async (test, title, ids) => { await rpc('t_assign', { p_test: test, p_users: ids, p_on: true }); await done(title + T(': дано, людей: ') + ids.length); };
+  const join = async (gid, title, ids) => { const g = teams.find(x => x.id === gid); await rpc('t_put_group', { p_id: g.id, p_name: g.name, p_teacher: g.teacher, p_members: [...new Set([...g.members, ...ids])], p_tests: g.tests }); await done(title + T(': додано в групу, людей: ') + ids.length); };
+  const allow = async (ids, on) => { await rpc('t_set_access', { p_users: ids, p_on: on }); await done(on ? T('Доступ відкрито, людей: ') + ids.length : T('Доступ закрито')); };
+  const groupList = teams.map(g => [g.id, g.name]), testList = library.map(t => [t.id, t.title]);
+  const drawBar = () => {
+    const picked = everyone.filter(p => chosen.has(p.id)), ids = picked.map(p => p.id), students = picked.filter(isStudent), shut = students.filter(p => !p.access).map(p => p.id);
+    bar.replaceChildren(...(ids.length ? [h('b', T('Вибрано: ') + ids.length), admin && shut.length > 0 && act(T('Відкрити доступ (') + shut.length + ')', () => allow(shut, true)),
+      admin && students.length > 0 && chooser(T('Група'), T('Додати'), groupList, (v, l) => join(v, l, students.map(p => p.id))), chooser(T('Завдання'), T('Дати'), testList, (v, l) => give(v, l, ids)),
+      h('button.linkbtn', { type: 'button', onclick: () => { chosen.clear(); all.redraw(); } }, T('Зняти вибір'))]
+      : [shown.length > 1 && h('button.linkbtn', { type: 'button', onclick: () => { shown.forEach(p => chosen.add(p.id)); all.redraw(); } }, T('Вибрати всіх у списку (') + shown.length + ')')]).filter(Boolean));
+  };
+  const details = (p, mine) => [
+    mine.length > 0 && h('ul.files', mine.map(a => h('li', h('span', a.title), h('span.act', h('span.state' + (a.status === 'published' ? '.published' : a.started ? '' : '.none'), STATE(a, a.kind)),
+      a.started ? h('button.linkbtn', { type: 'button', onclick: () => work(a.id) }, T('Відкрити роботу')) : danger(T('Забрати'), T('Забрати це завдання?'), async () => { await rpc('t_assign', { p_test: a.test, p_users: [p.id], p_on: false }); await done(T('Забрано: ') + a.title); }))))),
+    of.get(p.id).length > 0 && h('div.gives', h('span.soft', T('Групи') + ':'), of.get(p.id).map(g => h('button.linkbtn', { type: 'button', onclick: () => group(g.id) }, g.name))),
+    h('div.gives', chooser(T('Завдання'), T('Дати'), testList.filter(([v]) => !mine.some(a => a.test === v)), (v, l) => give(v, l, [p.id])),
+      admin && isStudent(p) && chooser(T('Група'), T('Додати'), groupList.filter(([v]) => !of.get(p.id).some(g => g.id === v)), (v, l) => join(v, l, [p.id]))),
+    admin && !p.is_admin && h('div.rights', p.is_teacher ? danger(T('Забрати права викладача'), T('Людина більше не бачитиме панелі, а її групи лишаться без викладача. Забрати?'), async () => { await rpc('t_set_teacher', { p_user: p.id, p_on: false }); await done(T('Права викладача забрано')); })
+      : [p.access ? danger(T('Закрити доступ'), T('Учень не зможе відкривати завдання й матеріали. Роботи й бали збережуться. Закрити?'), () => allow([p.id], false)) : act(T('Відкрити доступ'), () => allow([p.id], true)),
+        danger(T('Зробити викладачем'), T('Людина зможе створювати завдання й перевіряти роботи своїх груп. Дати права?'), async () => { await rpc('t_set_teacher', { p_user: p.id, p_on: true }); await done(T('Права викладача надано')); })])
+  ].filter(Boolean);
+  const row = p => {
+    // Подробиці беремо лише для розгорнутого рядка: у списку можуть бути сотні людей.
+    const slot = h('div.detail', h('p.soft', T('Завантажую…'))), open = async () => { try { slot.replaceChildren(...details(p, await rpc('t_person', { p_user: p.id }))); slot.ready = true; } catch (e) { slot.replaceChildren(h('p.err', oops(e))); } };
+    const box = h('details.person-row', { open: opened.has(p.id), ontoggle: () => { if (!box.open) { opened.delete(p.id); return; } opened.add(p.id); if (!slot.ready) open(); } },
+      h('summary', h('input', { type: 'checkbox', checked: chosen.has(p.id), 'aria-label': T('Вибрати') + ': ' + nameOf(p), onclick: ev => ev.stopPropagation(), onchange: ev => { ev.target.checked ? chosen.add(p.id) : chosen.delete(p.id); drawBar(); } }), h('span.whom', h('b', nameOf(p)), h('small', p.email)),
+        h('span.tags', p.is_admin ? h('span.state.none', T('адміністратор')) : p.is_teacher && h('span.state.none', T('викладач')), isStudent(p) && !p.access && h('span.state', T('доступ закрито')), of.get(p.id).map(g => h('span.state.none', g.name)), p.waiting > 0 && h('span.state', T('чекає перевірки: ') + p.waiting)),
+        h('span.soft', p.given ? T('завдань: ') + p.given : T('нічого не дано'))), slot);
     return box;
   };
-  const everyone = h('div', people.map(rowOf));
-  show(nav('students'), h('div.part-head', h('h1', T('Групи й учні')), admin && h('button.btn.small', { type: 'button', onclick: adding }, T('Додати групу'))), slot, err,
-    admin && shut.length > 0 && h('section.rows', h('div.part-head', h('h2', T('Чекають доступу'), h('span.n', String(shut.length))), shut.length > 1 && danger(T('Відкрити всім'), T('Відкрити доступ усім у цьому списку?'), () => run('t_set_access', { p_users: shut.map(p => p.id), p_on: true }))),
-      h('p.soft', T('Поки доступ закритий, людина бачить лише повідомлення, що кабінет ще не відкрито.')), shut.map(p => h('article.item', h('div.whom', h('b', who(p)), h('small', p.email)), h('button.btn.small', { type: 'button', onclick: () => run('t_set_access', { p_users: [p.id], p_on: true }) }, T('Відкрити доступ'))))),
-    !admin && !groups.length && h('div.empty', h('h2', T('У вас ще немає групи')), h('p', T('Групу й учнів вам призначає адміністратор. Завдання можна створювати вже зараз.'))),
-    groups.length > 0 && h('div.teams', groups.map(g => h('section.card.student', h('div.blockhead', h('h2', g.name), h('span.soft', T('учнів: ') + g.members.length)),
-      admin && h('label.give', T('Викладач'), h('select', { onchange: ev => { ev.target.disabled = true; run('t_group_teacher', { p_group: g.id, p_teacher: ev.target.value || null }); } }, h('option', { value: '' }, T('не призначено')), teachers.map(p => h('option', { value: p.id, selected: p.id === g.teacher }, who(p))))),
-      h('h3', T('Учні')), h('ul.chips', people.filter(p => g.members.includes(p.id)).map(p => h('li' + (admin ? '' : '.plain'), who(p), admin && h('button.cross', { type: 'button', 'aria-label': T('Прибрати з групи: ') + who(p), title: T('Прибрати з групи'), onclick: () => run('t_group_member', { p_group: g.id, p_user: p.id, p_on: false }) }, '×')))),
-      admin && h('div.gives', choose(T('Додати учня'), people.filter(p => !p.is_teacher && !g.members.includes(p.id)).map(p => [p.id, who(p)]), v => run('t_group_member', { p_group: g.id, p_user: v, p_on: true }))),
-      h('h3', T('Що дано групі')), h('ul.files', live.filter(t => g.tests.includes(t.id)).map(t => h('li', h('span', t.title), h('button.linkbtn', { type: 'button', onclick: () => run('t_group_test', { p_group: g.id, p_test: t.id, p_on: false }) }, T('Забрати'))))),
-      h('div.gives', choose(T('Дати всій групі'), live.filter(t => !g.tests.includes(t.id)).map(t => [t.id, t.title]), v => run('t_group_test', { p_group: g.id, p_test: v, p_on: true }))),
-      admin && h('details', h('summary', T('Змінити групу')), h('div.gives', form([field(T('Назва групи'), { name: 'name', type: 'text', required: true, maxlength: 80, value: g.name, autocomplete: 'off' })], T('Перейменувати'), async f => { await rpc('t_save_group', { p_id: g.id, p_name: f.get('name') }); await students(); }, oops),
-        danger(T('Видалити групу'), T('Учні й дані їм матеріали лишаться. Видалити?'), async () => { await rpc('t_delete_group', { p_id: g.id }); await students(); })))))),
-    groups.length > 0 && h('p.soft', T('Хто приєднається до групи пізніше, одразу отримає все, що їй дано.')),
-    people.length > 0 && h('section.rows', h('div.part-head', h('h2', admin ? T('Усі люди') : T('Мої учні'), h('span.n', String(people.length))),
-      people.length > 7 && h('input.edit.find', { type: 'search', placeholder: T('Знайти за ім’ям чи поштою'), 'aria-label': T('Знайти учня'), oninput: ev => { const v = ev.target.value.trim().toLowerCase(); [...everyone.children].forEach(x => { x.hidden = !x.dataset.find.includes(v); }); } })), everyone),
-    admin && h('p.soft', T('Немає потрібної людини? Надішліть їй адресу '), h('b', new URL('./', location.href).href), T('. Вона з’явиться тут, коли зареєструється й підтвердить пошту.')),
-    !people.length && h('p.notice', T('Ще ніхто не зареєструвався.')));
+  const all = everyone.length > 0 && listing('people', everyone, { row, above: bar, hint: T('Знайти за ім’ям чи поштою'), find: p => nameOf(p) + ' ' + p.email, onDraw: some => { shown = some; drawBar(); },
+    tabs: admin ? [['all', T('Усі'), () => true], ['shut', T('Чекають доступу'), p => isStudent(p) && !p.access], ['students', T('Учні'), isStudent], ['alone', T('Без групи'), p => isStudent(p) && !of.get(p.id).length], ['teachers', T('Викладачі'), p => p.is_teacher]] : null,
+    filters: [{ key: 'group', label: T('Група'), list: groupList, is: (p, v) => of.get(p.id).some(g => g.id === v) }] });
+  show(nav('people'), h('h1', admin ? T('Люди') : T('Учні')), all,
+    admin && h('p.soft', T('Немає потрібної людини? Надішліть їй адресу '), h('b', new URL('./', location.href).href), T('. Вона з’явиться тут, коли зареєструється й підтвердить пошту.'), ' ', T('Поки доступ закритий, людина бачить лише повідомлення, що кабінет ще не відкрито.')),
+    !everyone.length && h('div.empty', h('h2', admin ? T('Ще ніхто не зареєструвався.') : T('Учнів ще немає')), !admin && h('p', T('Групу й учнів вам призначає адміністратор. Завдання можна створювати вже зараз.'))));
 }
 
 (async () => {
   if (!sb) return show(h('p.notice', T('Supabase ще не підключено: заповніть config.js.')));
   const out = document.getElementById('logout');
   out.textContent = T('Вийти');
-  out.onclick = guard(async () => { await sb.auth.signOut(); me = null; team = ''; out.hidden = true; login(); });
+  out.onclick = guard(async () => { await sb.auth.signOut(); me = null; Object.keys(kept).forEach(k => delete kept[k]); out.hidden = true; login(); });
   const { data } = await sb.auth.getSession();
   if (!data.session) return login();
-  const go = { tests, students }[cameBack];
+  const go = { tests, groups, people }[cameBack];
   if (!go) return list();
   try { me = await rpc('t_me'); } catch (e) { return list(); }
   out.hidden = false; go();
