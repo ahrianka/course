@@ -91,18 +91,22 @@ create table if not exists public.group_tests (
   primary key (group_id, test_id)
 );
 
--- Частина, яку викладач дав пройти ще раз: стару відповідь і оцінку можна повернути, доки учень не почав знову.
-create table if not exists public.attempt_undo (
+-- Попередні спроби частин, які викладач дав пройти ще раз. Чинна спроба завжди одна й лежить в attempt_sections.
+-- grade: бали, оцінки, коментар і ключі, якими вони були тоді. was: стан роботи до першого відкриття.
+-- shown_at: коли учень побачив результат цієї спроби, null означає, що не бачив.
+create table if not exists public.attempt_past (
+  id bigint generated always as identity primary key,
   attempt_id uuid not null references public.attempts(id) on delete cascade,
   section text not null,
   old jsonb not null,
   grade jsonb not null default '{}',
   was jsonb not null,
-  at timestamptz not null default now(),
-  primary key (attempt_id, section)
+  shown_at timestamptz,
+  at timestamptz not null default now()
 );
-alter table public.attempt_undo enable row level security;
-revoke all on public.attempt_undo from anon, authenticated;
+create index if not exists past_attempt on public.attempt_past (attempt_id);
+alter table public.attempt_past enable row level security;
+revoke all on public.attempt_past from anon, authenticated;
 
 create index if not exists attempts_test on public.attempts (test_id);
 create index if not exists attempts_status on public.attempts (status);
@@ -287,6 +291,21 @@ language sql immutable set search_path = '' as $$
     then round((select sum(e.value::numeric) from jsonb_each_text(p) e) / 12 * 25, 2) end
 $$;
 
+-- Чи учень уже щось робив у цій роботі. Частину могли відкрити ще раз, тоді залишається лише попередня спроба.
+create or replace function private.is_begun(p_attempt uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.attempt_sections where attempt_id = p_attempt)
+      or exists (select 1 from public.attempt_past where attempt_id = p_attempt)
+$$;
+
+-- Спроби, які ще можна повернути: частину відкрито знову, а учень її не почав.
+create or replace function private.returnable(p_attempt uuid) returns setof public.attempt_past
+language sql stable security definer set search_path = '' as $$
+  select z.* from public.attempt_past z where z.attempt_id = p_attempt
+    and not exists (select 1 from public.attempt_past y where y.attempt_id = z.attempt_id and y.section = z.section and y.id > z.id)
+    and not exists (select 1 from public.attempt_sections s where s.attempt_id = z.attempt_id and s.section = z.section)
+$$;
+
 -- Чи поставлено оцінки за все, що перевіряє викладач.
 create or replace function private.is_graded(p_attempt uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -358,7 +377,7 @@ begin
     'now', now(),
     'is_teacher', private.is_teacher(), 'access', private.has_access(),
     -- Чи людина вже вчилась тут: закритий доступ пояснюємо їй інакше, ніж новій.
-    'returning', exists (select 1 from public.attempts a join public.attempt_sections s on s.attempt_id = a.id where a.user_id = uid),
+    'returning', exists (select 1 from public.attempts a where a.user_id = uid and private.is_begun(a.id)),
     'name', (select full_name from public.profiles where id = uid),
     'tests', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -368,6 +387,7 @@ begin
         'minutes', (select jsonb_object_agg(s.key, s.value->'minutes') from jsonb_each(t.content->'sections') s),
         'attempt', case when a.id is null then null else jsonb_build_object(
           'id', a.id, 'status', a.status,
+          'past', (select count(*) from public.attempt_past z where z.attempt_id = a.id and z.shown_at is not null),
           'sections', coalesce((select jsonb_object_agg(s.section, jsonb_build_object(
               'deadline', s.deadline, 'finished', s.finished_at is not null))
             from public.attempt_sections s where s.attempt_id = a.id), '{}')) end
@@ -475,6 +495,20 @@ begin
 end $$;
 
 -- Слова, які учень підкреслив у читанні. Доступні й після завершення частини.
+-- Попередні спроби, результат яких учень уже бачив. Ключів не віддаємо, лише чи відповідь правильна.
+create or replace function public.my_past(p_attempt uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare a public.attempts;
+begin
+  a := private.require_own_attempt(p_attempt);
+  return jsonb_build_object('title', (select title from public.tests where id = a.test_id),
+    'past', coalesce((select jsonb_agg(jsonb_build_object('section', z.section, 'finished_at', z.old->>'finished_at',
+        'letter', z.old#>>'{answers,text}',
+        'marks', (select jsonb_object_agg(q.key, jsonb_build_object('answer', z.old->'answers'->>q.key, 'ok', coalesce(z.old->'answers'->>q.key = q.value, false)))
+                    from jsonb_each_text(z.grade->'keys') q)) || (z.grade - 'keys') order by z.id)
+      from public.attempt_past z where z.attempt_id = p_attempt and z.shown_at is not null), '[]'));
+end $$;
+
 create or replace function public.my_words(p_attempt uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -507,8 +541,9 @@ begin
       'sections', coalesce((select jsonb_object_agg(s.section, to_jsonb(s) - 'attempt_id')
                      from public.attempt_sections s where s.attempt_id = a.id), '{}'),
       'grade', (select to_jsonb(g) from public.grades g where g.attempt_id = a.id),
-      'undo', coalesce((select jsonb_agg(z.section order by z.at) from public.attempt_undo z where z.attempt_id = a.id
-                 and not exists (select 1 from public.attempt_sections s where s.attempt_id = a.id and s.section = z.section)), '[]'))
+      'undo', coalesce((select jsonb_agg(z.section order by z.id) from private.returnable(a.id) z), '[]'),
+      'past', coalesce((select jsonb_agg(jsonb_build_object('section', z.section, 'finished_at', z.old->>'finished_at', 'answers', z.old->'answers', 'shown', z.shown_at is not null) || z.grade order by z.id)
+                 from public.attempt_past z where z.attempt_id = a.id), '[]'))
     from public.attempts a join public.profiles p on p.id = a.user_id
     join public.tests t on t.id = a.test_id join public.test_secrets x on x.test_id = t.id
     where a.id = p_attempt);
@@ -565,22 +600,28 @@ begin
   update public.attempts set notified_at = now() where id = p_attempt and status = 'published';
 end $$;
 
--- Дає учневі пройти частину ще раз, наприклад після збою мікрофона. Старі відповіді й оцінка за них переходять в attempt_undo.
+-- Дає учневі пройти частину ще раз. Попередня спроба з відповідями, оцінкою й коментарем переходить в attempt_past і лишається там.
 create or replace function public.t_reset_section(p_attempt uuid, p_section text) returns void
 language plpgsql security definer set search_path = '' as $$
+declare a public.attempts; g jsonb; seen timestamptz; keys jsonb;
 begin
   perform private.require_work(p_attempt);
-  perform 1 from public.attempts where id = p_attempt for update;
-  -- Що учень уже почав знову, того не повернути.
-  delete from public.attempt_undo z using public.attempt_sections s
-   where z.attempt_id = p_attempt and s.attempt_id = p_attempt and s.section = z.section;
-  insert into public.attempt_undo (attempt_id, section, old, grade, was)
+  select * into a from public.attempts where id = p_attempt for update;
+  perform private.settle(p_attempt);
+  select * into a from public.attempts where id = p_attempt;
+  select to_jsonb(x) into g from public.grades x where x.attempt_id = p_attempt;
+  select x.keys->p_section into keys from public.test_secrets x where x.test_id = a.test_id;
+  -- Результат учень бачив, якщо його показали після того, як він закінчив цю частину.
+  seen := coalesce(a.published_at, (select max(z.shown_at) from public.attempt_past z where z.attempt_id = p_attempt));
+  insert into public.attempt_past (attempt_id, section, old, grade, was, shown_at)
     select p_attempt, p_section, to_jsonb(s),
-        case when p_section in ('escrita', 'oral') then coalesce((select jsonb_build_object('marks', to_jsonb(g)->p_section, 'comment', to_jsonb(g)->(p_section || '_comment'))
-          from public.grades g where g.attempt_id = p_attempt), '{}') else '{}' end,
+        jsonb_build_object('score', private.scores(p_attempt)->p_section)
+          || case when p_section in ('escrita', 'oral') then jsonb_build_object('comment', coalesce(g->>(p_section || '_comment'), ''))
+                  else jsonb_build_object('keys', coalesce(keys, '{}')) end,
         -- Коли відкрито кілька частин, важить стан роботи до першої з них.
-        coalesce((select z.was from public.attempt_undo z where z.attempt_id = p_attempt order by z.at limit 1),
-          (select jsonb_build_object('status', a.status, 'submitted_at', a.submitted_at, 'published_at', a.published_at, 'notified_at', a.notified_at) from public.attempts a where a.id = p_attempt))
+        coalesce((select z.was from private.returnable(p_attempt) z order by z.id limit 1),
+          jsonb_build_object('status', a.status, 'submitted_at', a.submitted_at, 'published_at', a.published_at, 'notified_at', a.notified_at, 'since', now())),
+        case when s.finished_at <= seen then seen end
       from public.attempt_sections s where s.attempt_id = p_attempt and s.section = p_section;
   delete from public.attempt_sections where attempt_id = p_attempt and section = p_section;
   if p_section = 'escrita' then update public.grades set escrita = '{}', escrita_comment = '', updated_at = now() where attempt_id = p_attempt;
@@ -588,26 +629,42 @@ begin
   update public.attempts set status = 'in_progress', submitted_at = null, published_at = null, notified_at = null where id = p_attempt;
 end $$;
 
--- Повертає відповідь і оцінку, які стерло «Дати пройти ще раз», якщо учень іще не почав знову.
+-- Робить попередню спробу знову чинною, якщо учень іще не почав частину знову.
 create or replace function public.t_undo_reset(p_attempt uuid, p_section text) returns void
 language plpgsql security definer set search_path = '' as $$
-declare z public.attempt_undo;
+declare z public.attempt_past;
 begin
   perform private.require_work(p_attempt);
   perform 1 from public.attempts where id = p_attempt for update;
-  select * into z from public.attempt_undo where attempt_id = p_attempt and section = p_section;
-  if z.attempt_id is null or exists (select 1 from public.attempt_sections where attempt_id = p_attempt and section = p_section) then raise exception 'undo_late'; end if;
+  select * into z from private.returnable(p_attempt) r where r.section = p_section;
+  if z.id is null then raise exception 'undo_late'; end if;
   insert into public.attempt_sections select (jsonb_populate_record(null::public.attempt_sections, z.old)).*;
-  if z.grade ? 'marks' then
-    if p_section = 'escrita' then update public.grades set escrita = z.grade->'marks', escrita_comment = coalesce(z.grade->>'comment', '') where attempt_id = p_attempt;
-    else update public.grades set oral = z.grade->'marks', oral_comment = coalesce(z.grade->>'comment', '') where attempt_id = p_attempt; end if;
-  end if;
-  delete from public.attempt_undo where attempt_id = p_attempt and section = p_section;
-  -- Робота повертається у попередній стан, коли знову повна.
+  if p_section = 'escrita' then update public.grades set escrita = coalesce(z.grade#>'{score,rubric}', '{}'), escrita_comment = coalesce(z.grade->>'comment', '') where attempt_id = p_attempt;
+  elsif p_section = 'oral' then update public.grades set oral = coalesce(z.grade#>'{score,rubric}', '{}'), oral_comment = coalesce(z.grade->>'comment', '') where attempt_id = p_attempt; end if;
+  delete from public.attempt_past where id = z.id;
+  -- Робота повертається у попередній стан, коли знову повна й учень тим часом нічого не переробив. Інакше її треба перевірити.
   if not exists (select 1 from public.attempts a join public.tests t on t.id = a.test_id, jsonb_object_keys(t.content->'sections') k
-      where a.id = p_attempt and not exists (select 1 from public.attempt_sections s where s.attempt_id = a.id and s.section = k and s.finished_at is not null)) then
+        where a.id = p_attempt and not exists (select 1 from public.attempt_sections s where s.attempt_id = a.id and s.section = k and s.finished_at is not null))
+     and not exists (select 1 from public.attempt_sections s where s.attempt_id = p_attempt and s.started_at > (z.was->>'since')::timestamptz) then
     update public.attempts set status = z.was->>'status', submitted_at = (z.was->>'submitted_at')::timestamptz,
       published_at = (z.was->>'published_at')::timestamptz, notified_at = (z.was->>'notified_at')::timestamptz where id = p_attempt;
+  end if;
+  perform private.settle(p_attempt);
+end $$;
+
+-- Стара таблиця тримала спробу лише до повернення. Переносимо, що в ній є.
+do $$ begin
+  if to_regclass('public.attempt_undo') is not null then
+    insert into public.attempt_past (attempt_id, section, old, grade, was, shown_at, at)
+      select z.attempt_id, z.section, z.old,
+        case when z.section in ('escrita', 'oral') then jsonb_build_object('comment', coalesce(z.grade->>'comment', ''),
+               'score', jsonb_build_object('rubric', coalesce(z.grade->'marks', '{}'), 'points', private.rubric_points(z.grade->'marks')))
+             else jsonb_build_object('keys', coalesce(x.keys->z.section, '{}'), 'score', jsonb_build_object('correct', private.correct(x.keys->z.section, z.old->'answers'),
+               'total', c.n, 'points', round(private.correct(x.keys->z.section, z.old->'answers')::numeric / nullif(c.n, 0) * 25, 2))) end,
+        z.was || jsonb_build_object('since', z.at), (z.was->>'published_at')::timestamptz, z.at
+      from public.attempt_undo z join public.attempts a on a.id = z.attempt_id join public.test_secrets x on x.test_id = a.test_id
+      join public.tests t on t.id = a.test_id cross join lateral (select (t.content#>>array['sections', z.section, 'total'])::int n) c order by z.at;
+    drop table public.attempt_undo;
   end if;
 end $$;
 
@@ -657,8 +714,7 @@ begin
     raise exception 'bad_content';
   end if;
   old_s := coalesce(old->'sections', '{}');
-  fixed := old->>'kind' is null or exists (select 1 from public.attempt_sections x
-             join public.attempts a on a.id = x.attempt_id where a.test_id = p_test);
+  fixed := old->>'kind' is null or exists (select 1 from public.attempts a where a.test_id = p_test and private.is_begun(a.id));
   if fixed and p_content->'tracks' is distinct from old->'tracks' then raise exception 'locked'; end if;
   for s in select jsonb_object_keys(old_s || now_s) loop
     if s not in ('lectura','auditiva','escrita','oral') then raise exception 'bad_content'; end if;
@@ -709,7 +765,7 @@ begin
       on conflict (user_id, test_id) do nothing;
   else
     delete from public.attempts a where a.test_id = p_test and a.user_id = any(p_users)
-      and not exists (select 1 from public.attempt_sections s where s.attempt_id = a.id);
+      and not private.is_begun(a.id);
     if exists (select 1 from public.attempts where test_id = p_test and user_id = any(p_users)) then
       raise exception 'already_started';
     end if;
@@ -771,7 +827,7 @@ begin
     delete from public.group_tests where group_id = p_group and test_id = p_test;
     delete from public.attempts a where a.test_id = p_test
       and a.user_id in (select user_id from public.group_members where group_id = p_group)
-      and not exists (select 1 from public.attempt_sections s where s.attempt_id = a.id)
+      and not private.is_begun(a.id)
       and not exists (select 1 from public.group_members m join public.group_tests x on x.group_id = m.group_id
                        where m.user_id = a.user_id and x.test_id = p_test);
   end if;
@@ -855,7 +911,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_teacher();
   return coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'content', t.content,
-      'started', (select count(distinct a.id) from public.attempts a join public.attempt_sections s on s.attempt_id = a.id where a.test_id = t.id),
+      'started', (select count(*) from public.attempts a where a.test_id = t.id and private.is_begun(a.id)),
       'is_open', t.is_open, 'is_hidden', t.is_hidden, 'access_code', x.access_code, 'keys', x.keys, 'missing', private.missing(t.id)))
     from public.tests t join public.test_secrets x on x.test_id = t.id where t.id = any(p_ids)), '[]');
 end $$;
@@ -883,7 +939,7 @@ begin
   perform private.require_teacher();
   if not private.is_mine(p_user) then raise exception 'not_yours'; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'test', a.test_id, 'title', t.title, 'kind', coalesce(t.content->>'kind', 'full'), 'status', a.status,
-      'started', exists (select 1 from public.attempt_sections s where s.attempt_id = a.id)) order by a.created_at desc)
+      'started', private.is_begun(a.id)) order by a.created_at desc)
     from public.attempts a join public.tests t on t.id = a.test_id where a.user_id = p_user and not t.is_hidden), '[]');
 end $$;
 
@@ -892,7 +948,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_teacher();
   return coalesce((select jsonb_agg(jsonb_build_object('user', a.user_id, 'status', a.status,
-      'started', exists (select 1 from public.attempt_sections s where s.attempt_id = a.id)))
+      'started', private.is_begun(a.id)))
     from public.attempts a where a.test_id = p_test and a.user_id in (select private.my_people())), '[]');
 end $$;
 
@@ -917,7 +973,7 @@ begin
                            from public.group_members m join public.groups x on x.id = m.group_id
                           where m.user_id = a.user_id and (private.is_admin() or x.teacher_id = auth.uid())) g on true
      where not t.is_hidden and a.user_id in (select private.my_people())
-       and exists (select 1 from public.attempt_sections s where s.attempt_id = a.id)
+       and private.is_begun(a.id)
        and (p_group is null or p_group = any(g.ids)) and (p_teacher is null or p_teacher = any(g.teachers))
        and not exists (select 1 from unnest(found_words) w
                         where position(w in lower(concat_ws(' ', p.full_name, p.email, t.title, g.names::text))) = 0);
@@ -934,7 +990,7 @@ begin
     join public.attempts a on a.id = q.id join public.profiles p on p.id = a.user_id join public.tests t on t.id = a.test_id;
   return jsonb_build_object('tab', v, 'counts', n, 'rows', coalesce(out, '[]'),
     'ready', case when v = 'ready' then (select coalesce(jsonb_agg(id), '[]') from found_works where tab = 'ready') else '[]' end,
-    'any', exists (select 1 from public.attempts a join public.attempt_sections s on s.attempt_id = a.id where a.user_id in (select private.my_people())));
+    'any', exists (select 1 from public.attempts a where a.user_id in (select private.my_people()) and private.is_begun(a.id)));
 end $$;
 
 create or replace function public.t_me() returns jsonb
@@ -1086,9 +1142,8 @@ begin
     return not exists (select 1 from public.tests where position(p_name in content::text) > 0);
   elsif p_bucket = 'recordings' then
     if exists (select 1 from public.attempt_sections where attempt_id::text = own and position(p_name in answers::text) > 0) then return false; end if;
-    -- Старий запис бережемо, доки учень не здасть новий.
-    return not exists (select 1 from public.attempt_undo z where z.attempt_id::text = own and position(p_name in z.old::text) > 0
-      and not exists (select 1 from public.attempt_sections s where s.attempt_id = z.attempt_id and s.section = z.section and s.finished_at is not null));
+    -- Записи попередніх спроб лишаються разом із ними.
+    return not exists (select 1 from public.attempt_past z where z.attempt_id::text = own and position(p_name in z.old::text) > 0);
   end if;
   return false;
 end $$;
@@ -1168,7 +1223,7 @@ declare f text;
 begin
   foreach f in array array[
     'my_home()', 'my_profile()', 'my_mail(boolean)', 'start_attempt(text,text)', 'start_section(uuid,text)', 'save_answers(uuid,text,jsonb)',
-    'finish_section(uuid,text,jsonb)', 'register_play(uuid,text,text)', 'get_result(uuid)', 'my_words(uuid)',
+    'finish_section(uuid,text,jsonb)', 'register_play(uuid,text,text)', 'get_result(uuid)', 'my_past(uuid)', 'my_words(uuid)',
     't_attempt(uuid)', 't_save_grade(uuid,jsonb,jsonb,text,text)', 't_publish(uuid[],boolean)',
     't_reset_section(uuid,text)', 't_undo_reset(uuid,text)', 't_close_attempt(uuid)', 't_tests(text[])', 't_save_test(text,text,jsonb)',
     't_set_open(text,boolean)', 't_save_material(text,text,text,jsonb,jsonb)', 't_create_test(text,jsonb)',

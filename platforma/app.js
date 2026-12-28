@@ -16,7 +16,7 @@ const CRITERIA = {
 };
 let leave = () => true; // що зробити, коли учень іде з екрана частини
 
-const pts = n => String(n).replace('.', ',');
+const pts = n => n === null || n === undefined ? '–' : String(n).replace('.', ',');
 const oops = e => isCode(e, 'bad_code') ? T('Ten kod nie pasuje. Sprawdź go w wiadomości od lektorki.')
   : isCode(e, 'no_access') ? T('Dostęp do zadań jest teraz zamknięty. Napisz do lektorki.')
   : isCode(e, 'section_closed') ? T('Czas na tę część już minął.')
@@ -208,9 +208,9 @@ function testCard(t, offset) {
     parts.length > 0 && h('p', T('Złe odpowiedzi nie odejmują punktów, więc odpowiedz na wszystko.')),
     form([field(T('Kod dostępu od lektorki'), { name: 'code', type: 'text', required: true, autocomplete: 'off', autocapitalize: 'characters' })], T('Otwórz'),
       async f => { await rpc('start_attempt', { p_test: t.id, p_code: f.get('code') }); stats('test_start'); home(); }, oops));
-  if (a.status === 'published') return h('article.item', h('div.whom', h('b', t.title)),
+  if (a.status === 'published') return h('article.item', h('div.whom', h('b', t.title), pastLink(a)),
     h('button.btn.small.ghost', { onclick: () => result(a.id) }, T('Zobacz wynik')));
-  if (a.status === 'submitted') return h('article.item', h('div.whom', h('b', t.title), h('small', T('Punkty zobaczysz tutaj, gdy lektorka skończy sprawdzać.'))));
+  if (a.status === 'submitted') return h('article.item', h('div.whom', h('b', t.title), h('small', T('Punkty zobaczysz tutaj, gdy lektorka skończy sprawdzać.')), pastLink(a)));
   const done = parts.filter(s => a.sections[s] && a.sections[s].finished).length;
   return h('section.card', h('h2', t.title), parts.length > 1 && h('p.soft', T('Ukończone części: ') + done + T(' z ') + parts.length),
     !parts.length && h('p.soft', T('Lektorka jeszcze to przygotowuje.')),
@@ -221,7 +221,7 @@ function testCard(t, offset) {
         st && st.finished ? h('span.state', T('Gotowe'))
           : h('button.btn.small' + (st || s === next ? '' : '.ghost'), { onclick: () => st ? open(a.id, s) : confirmStart(a.id, s, t.parts[s], !t.kind) },
             st ? T('Wróć (') + clock(left) + ')' : T('Zacznij, ') + t.minutes[s] + T(' min')));
-    })));
+    })), pastLink(a));
 }
 function confirmStart(id, s, part, full) {
   trail.step('confirm', id, s, part, full);
@@ -713,9 +713,26 @@ async function result(id) {
   window.scrollTo(0, 0);
 }
 
+// Попередні спроби частин, які лекторка дала пройти ще раз.
+async function past(id) {
+  trail.step('past', id);
+  let r;
+  try { r = await rpc('my_past', { p_attempt: id }); } catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Wróć'))); }
+  if (!r.past.length) return home();
+  const one = (x, i) => { const s = x.section, c = x.score || {}; return h('details', { open: r.past.length === 1 },
+    h('summary', T('Próba ') + (i + 1) + (x.finished_at ? ', ' + new Date(x.finished_at).toLocaleDateString(LANG, { day: 'numeric', month: 'long' }) : ''), ' ', h('b', pts(c.points)), ' / 25'),
+    c.rubric && Object.keys(c.rubric).length > 0 && h('ul.rubric', CRITERIA[s].map((n, j) => h('li', h('span', n), h('b', (c.rubric['c' + (j + 1)] ?? '–') + ' / 3')))),
+    x.comment && h('blockquote.hand', x.comment), x.letter && h('p.pre', { lang: 'es' }, x.letter),
+    x.marks && h('ol.marks', Object.entries(x.marks).sort((a, b) => a[0] - b[0]).map(([n, m]) => h('li' + (m.ok ? '.ok' : '.no'), h('b', n), h('span', m.answer || T('brak')), h('span', m.ok ? T('dobrze') : T('źle')))))); };
+  show(h('button.back', { onclick: () => home() }, T('Wróć do zadań')), h('h1', T('Poprzednie próby')), h('p.soft', r.title), h('p', T('Liczy się ostatnia próba. Wcześniejsze zostają tutaj, żeby było widać Twoje postępy.')),
+    h('div.results', SECTIONS.map(s => [s, r.past.filter(x => x.section === s)]).filter(([, l]) => l.length).map(([s, l]) => h('section.card.tries', h('h2', NAMES[s]), l.map(one)))));
+  window.scrollTo(0, 0);
+}
+const pastLink = a => a.past > 0 && h('button.linkbtn', { type: 'button', onclick: () => past(a.id) }, T('Poprzednie próby'));
+
 // ---------- старт ----------
 trail.routes = { start: () => home(), home: () => home(), auth: mode => sb.auth.getSession().then(({ data }) => data.session ? home() : mode === 'forgot' ? forgot() : auth(mode || 'login')),
-  confirm: () => home(), part: () => home(), material, result };
+  confirm: () => home(), part: () => home(), material, result, past };
 trail.passing = ['start', 'confirm', 'auth']; trail.can = () => leave();
 (async () => {
   if (!sb) return show(h('section.auth', h('h1', T('Platforma testów')), h('p.notice', T('Jeszcze przygotowujemy tę stronę. Zajrzyj tu wkrótce.'))));

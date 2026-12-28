@@ -12,7 +12,7 @@ const oops = e => e && e.say ? e.say
   : isCode(e, 'not_teacher_user') ? T('Ця людина вже не викладач. Оновіть сторінку.')
   : isCode(e, 'not_admin') ? T('Це може зробити лише адміністратор.')
   : isCode(e, 'not_yours') ? T('Це стосується учнів не з вашої групи, тому змінити може лише адміністратор.')
-  : isCode(e, 'undo_late') ? T('Учень уже почав цю частину знову, тому стару відповідь не повернути.')
+  : isCode(e, 'undo_late') ? T('Учень уже почав цю частину знову. Стара відповідь лишається в попередніх спробах.')
   : isCode(e, 'not_teacher') ? T('Цей акаунт не має доступу викладача.')
   : isCode(e, 'test_incomplete') ? T('Спершу додайте всі ключі й аудіо.')
   : isCode(e, 'not_graded') ? T('Результат уже опубліковано, тому всі критерії мають бути заповнені.')
@@ -304,12 +304,12 @@ async function work(id) {
   const touch = () => { unsaved = true; note.textContent = T('Є незбережені зміни'); delete note.dataset.warned; };
   const comments = {};
 
-  const reset = s => S[s] && danger(T('Дати пройти ще раз: ') + NAMES[s], (d.name || d.email) + ', ' + NAMES[s] + '. ' + T('Учень проходитиме цю частину знову, листа не буде. ') + (d.undo ? T('Стару відповідь і оцінку можна повернути, доки учень не почав. Відкрити?') : T('Стара відповідь і оцінка зітруться назавжди. Точно?')), async () => { if (unsaved) await save(); await rpc('t_reset_section', { p_attempt: id, p_section: s }); unsaved = false; await work(id); toast((d.name || d.email) + ': ' + T('частину відкрито ще раз. Скажіть про це учневі.'), d.undo && [T('Скасувати'), () => restore(s).catch(e => toast(oops(e)))]); });
+  const reset = s => S[s] && danger(T('Дати пройти ще раз: ') + NAMES[s], (d.name || d.email) + ', ' + NAMES[s] + '. ' + T('Учень проходитиме цю частину знову, листа не буде. ') + (d.past ? T('Стара відповідь з оцінкою й коментарем лишиться в попередніх спробах. Відкрити?') : T('Стару відповідь і оцінку можна повернути, доки учень не почав. Відкрити?')), async () => { if (unsaved) await save(); await rpc('t_reset_section', { p_attempt: id, p_section: s }); unsaved = false; await work(id); toast((d.name || d.email) + ': ' + T('частину відкрито ще раз. Скажіть про це учневі.'), d.undo && [T('Скасувати'), () => restore(s).catch(e => toast(oops(e)))]); });
   const restore = async s => { if (unsaved) await save(); await rpc('t_undo_reset', { p_attempt: id, p_section: s }); await work(id); toast(T('Стару відповідь повернуто')); };
   const auto = s => {
     const ans = S[s] ? S[s].answers : {}, key = d.keys[s] || {};
     return h('section.card', h('div.part-head', h('h2', NAMES[s]), h('p', h('b', pts(live[s].points)), ' / 25')), h('p', T('Правильно ') + live[s].correct + T(' з ') + live[s].total + T(', перевірено автоматично')),
-      h('ol.marks', allQuestions(d.content.sections[s]).sort((a, b) => a.n - b.n).map(q => { const ok = ans[q.n] && ans[q.n] === key[q.n]; return h('li' + (ok ? '.ok' : '.no'), h('b', String(q.n)), h('span', ans[q.n] || T('немає')), h('span', ok ? T('так') : T('ключ ') + (key[q.n] || '?'))); })), reset(s));
+      h('ol.marks', allQuestions(d.content.sections[s]).sort((a, b) => a.n - b.n).map(q => { const ok = ans[q.n] && ans[q.n] === key[q.n]; return h('li' + (ok ? '.ok' : '.no'), h('b', String(q.n)), h('span', ans[q.n] || T('немає')), h('span', ok ? T('так') : T('ключ ') + (key[q.n] || '?'))); })), reset(s), earlier(s));
   };
   const manual = (s, body) => {
     const sum = h('b');
@@ -317,10 +317,10 @@ async function work(id) {
     upd();
     comments[s] = h('textarea', { rows: 4, maxlength: 5000, value: g[s + '_comment'], oninput: touch });
     return h('section.card', h('div.part-head', h('h2', NAMES[s]), h('p', sum, ' / 25')), h('div.grading', h('div.answer', body), h('div.marksheet', h('div.criteria', CRITERIA[s].map((c, i) => h('fieldset.q.row', h('legend', c), h('div', [0, 1, 2, 3].map(v => h('label.pick', h('input', { type: 'radio', name: s + i, checked: grade[s]['c' + (i + 1)] === v, onchange: () => { grade[s]['c' + (i + 1)] = v; upd(); touch(); } }), h('b', String(v)))))))),
-      h('p.soft', T('2 відповідає рівню B2, 3 вище за нього, 0 і 1 нижче.')), h('label.write', T('Коментар для учня'), comments[s]))), reset(s));
+      h('p.soft', T('2 відповідає рівню B2, 3 вище за нього, 0 і 1 нижче.')), h('label.write', T('Коментар для учня'), comments[s]))), reset(s), earlier(s));
   };
   const letter = S.escrita && S.escrita.answers.text, letters = S.escrita && S.escrita.answers.texts;
-  const spoken = S.oral ? S.oral.answers.recordings || (S.oral.answers.recording ? [{ path: S.oral.answers.recording, seconds: S.oral.answers.seconds }] : []) : [];
+  const voices = a => a.recordings || (a.recording ? [{ path: a.recording, seconds: a.seconds }] : []), spoken = S.oral ? voices(S.oral.answers) : [];
   const listen = ({ path, seconds, title }) => {
     const slot = h('div');
     slot.append(T('Завантажую запис…'));
@@ -331,6 +331,16 @@ async function work(id) {
     });
     return [title && h('h3', title), slot];
   };
+  // Попередні спроби: вміст малюємо, коли їх відкрили, щоб не завантажувати записи даремно.
+  const earlier = s => { const all = (d.past || []).filter(x => x.section === s); return all.length > 0 && h('div.tries', h('h3', T('Попередні спроби')), all.map((x, i) => {
+    const a = x.answers || {}, k = x.keys || {}, score = x.score || {}, body = h('div');
+    const fill = () => body.append(...[
+      s === 'oral' ? (voices(a).length ? voices(a).map(listen) : h('p.soft', T('Запису немає.'))) : s === 'escrita' ? (a.text ? h('p.pre', { lang: 'es' }, a.text) : h('p.soft', T('Тексту немає.')))
+        : h('ol.marks', Object.keys(k).sort((p, q) => p - q).map(n => { const ok = a[n] === k[n]; return h('li' + (ok ? '.ok' : '.no'), h('b', n), h('span', a[n] || T('немає')), h('span', ok ? T('так') : T('ключ ') + k[n])); })),
+      score.rubric && Object.keys(score.rubric).length > 0 && h('ul.rubric', CRITERIA[s].map((c, j) => h('li', h('span', c), h('b', (score.rubric['c' + (j + 1)] ?? '–') + ' / 3')))),
+      x.comment && h('blockquote.hand', x.comment), h('p.soft', x.shown ? T('Учень бачить цю спробу у своїх завданнях.') : T('Учень цієї спроби не бачить: її результат не показували.'))].flat(3).filter(Boolean));
+    return h('details', { ontoggle: ev => { if (ev.target.open && !body.firstChild) fill(); } }, h('summary', T('Спроба ') + (i + 1) + (x.finished_at ? ', ' + day(x.finished_at) : ''), ' ', h('b', pts(score.points)), ' / 25'), body);
+  })); };
   const has = s => !!d.content.sections[s], byHand = ['escrita', 'oral'].filter(has), said = s => comments[s] ? comments[s].value : '';
   const sums = h('dl.points.big'), drawSums = x => sums.replaceChildren(...[SECTIONS.filter(s => d.content.sections[s]).map(s => h('div', h('dt', NAMES[s]), h('dd', pts(x[s].points), h('small', ' / 25')))), x.total !== null && h('div', h('dt', T('Разом')), h('dd', pts(x.total), h('small', ' / ' + x.max)))].flat().filter(Boolean));
   drawSums(live);
@@ -338,7 +348,7 @@ async function work(id) {
   const full = () => byHand.every(s => Object.keys(grade[s]).length === 4);
   show(nav('list'), back(T('Усі роботи'), list), h('div.part-head', h('div', h('h1', d.name || d.email), h('p.soft', d.email)), h('span.state.' + d.status, STATUS[d.status])),
     sums,
-    (d.undo || []).map(s => h('div.notice', h('p', h('b', NAMES[s] + ': '), T('частину відкрито ще раз. Стара відповідь збережена, доки учень не почне знову.')), act(T('Повернути стару відповідь'), () => restore(s), '.ghost'))),
+    (d.undo || []).map(s => h('div.notice', h('p', h('b', NAMES[s] + ': '), T('частину відкрито ще раз. Доки учень не почав, стару відповідь можна зробити чинною.')), act(T('Повернути стару відповідь'), () => restore(s), '.ghost'))),
     d.status === 'in_progress' && h('div.notice', h('p', T('Учень ще не закінчив. Якщо він уже не продовжуватиме, закрийте роботу, і її можна буде оцінити.')), danger(T('Закрити роботу'), T('Непройдені частини отримають 0 за автоматичні питання. Закрити?'), async () => { if (unsaved) await save(); await rpc('t_close_attempt', { p_attempt: id }); await work(id); })),
     has('escrita') && manual('escrita', letter ? [h('p.soft', T('Слів: ') + (letters ? Object.values(letters).map(words).join(T(' і ')) : words(letter)) + T(', потрібно ') + d.content.sections.escrita.words.join('–')), h('p.pre', { lang: 'es' }, letter)] : h('p.notice', T('Тексту немає.'))),
     has('oral') && manual('oral', [spoken.length ? spoken.map(listen) : h('p.notice', T('Запису немає.')), !d.content.kind && h('p.soft', T('Тут лише монолог. Розмову на 3 хвилини проведіть наживо й урахуйте в оцінці.'))]),

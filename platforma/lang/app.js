@@ -1,6 +1,9 @@
 // Кабінет учня українською й іспанською. Ключ це текст із app.js, мова за замовчуванням польська. Нова мова це ще один такий словник.
 window.TEXTS = {
   uk: {
+    'Poprzednie próby': 'Попередні спроби',
+    'Próba ': 'Спроба ',
+    'Liczy się ostatnia próba. Wcześniejsze zostają tutaj, żeby było widać Twoje postępy.': 'Зараховується остання спроба. Попередні лишаються тут, щоб було видно твій прогрес.',
     'Nagranie dotarło. Ta część jest zakończona.': 'Запис надійшов. Цю частину завершено.',
     'Odpowiedzi dotarły. Ta część jest zakończona.': 'Відповіді надійшли. Цю частину завершено.',
     'Wynik zobaczysz tutaj, gdy zrobisz wszystko, a lektorka sprawdzi pracę.': 'Результат з’явиться тут, коли ти все зробиш, а викладачка перевірить роботу.',
@@ -225,6 +228,9 @@ window.TEXTS = {
     'Platforma testów | Dogadamos': 'Платформа тестів | Dogadamos'
   },
   es: {
+    'Poprzednie próby': 'Intentos anteriores',
+    'Próba ': 'Intento ',
+    'Liczy się ostatnia próba. Wcześniejsze zostają tutaj, żeby było widać Twoje postępy.': 'Cuenta el último intento. Los anteriores se quedan aquí para que veas tu progreso.',
     'Nagranie dotarło. Ta część jest zakończona.': 'La grabación ha llegado. Esta parte está terminada.',
     'Odpowiedzi dotarły. Ta część jest zakończona.': 'Las respuestas han llegado. Esta parte está terminada.',
     'Wynik zobaczysz tutaj, gdy zrobisz wszystko, a lektorka sprawdzi pracę.': 'Verás el resultado aquí cuando lo hagas todo y la profesora corrija el trabajo.',

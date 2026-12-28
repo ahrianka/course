@@ -478,3 +478,9 @@ body:not(.exam):has(.consent-box) main{padding-bottom:340px}
 .inside .edit{width:100%;background:#fff}
 .listing{scroll-margin-top:130px}
 @media (max-width:560px){.pay-part{grid-template-columns:minmax(0,1fr)}}
+.tries{display:grid;gap:12px}
+div.tries{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.tries details{padding:12px 16px;background:var(--sand);border-radius:14px}
+.tries summary{cursor:pointer;min-height:28px;overflow-wrap:anywhere}
+.tries details[open] summary{margin-bottom:12px}
+.tries .rubric,.tries .hand,.tries .marks{margin:0 0 14px}
