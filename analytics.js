@@ -9,7 +9,7 @@
   'use strict';
 
   /* Container ID from Google Tag Manager, looks like GTM-XXXXXXX */
-  var GTM_ID = '';
+  var GTM_ID = 'GTM-WMZVNCV3';
 
   /* Set to true in the same change that adds a Meta or Google Ads tag to the container.
      The box then also asks about advertising, and everyone is asked again. */
