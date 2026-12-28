@@ -9,6 +9,8 @@ const app = document.getElementById('app');
 const LANGS = { uk: ['UA', 'Українська'], pl: ['PL', 'Polski'], es: ['ES', 'Español'] };
 const HOME_LANG = document.documentElement.lang;
 let LANG = HOME_LANG;
+// Поки мову не вибрано, профіль відкривається мовою тієї сторінки, з якої прийшли.
+{ const x = new URLSearchParams(location.search).get('mowa'); if (LANGS[x]) LANG = x; }
 try { const x = localStorage.getItem('lang'); if (LANGS[x]) LANG = x; } catch (e) { /* сховище заборонене */ }
 const T = s => LANG === HOME_LANG ? s : window.TEXTS[LANG][s] || s;
 // Сторінка може заборонити зміну мови (незбережене) і запам'ятати, куди повернутися після перезавантаження.

@@ -541,12 +541,14 @@ begin
   update public.attempts set notified_at = now() where id = p_attempt and status = 'published';
 end $$;
 
--- Дає учневі пройти частину ще раз, наприклад після збою мікрофона. Старі відповіді стирає.
+-- Дає учневі пройти частину ще раз, наприклад після збою мікрофона. Старі відповіді й оцінку за них стирає.
 create or replace function public.t_reset_section(p_attempt uuid, p_section text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_work(p_attempt);
   delete from public.attempt_sections where attempt_id = p_attempt and section = p_section;
+  if p_section = 'escrita' then update public.grades set escrita = '{}', escrita_comment = '', updated_at = now() where attempt_id = p_attempt;
+  elsif p_section = 'oral' then update public.grades set oral = '{}', oral_comment = '', updated_at = now() where attempt_id = p_attempt; end if;
   update public.attempts set status = 'in_progress', submitted_at = null, published_at = null, notified_at = null where id = p_attempt;
 end $$;
 

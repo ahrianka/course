@@ -245,6 +245,8 @@ async function list(msg) {
     if (me.is_admin && teams.length > 1) crew = (await rpc('t_students')).filter(p => p.is_teacher);
     if (!crew.some(p => p.id === st.teacher)) st.teacher = '';
     d = first && await first || await load();
+    // Після публікації вкладка могла спорожніти: показуємо ту, де ще є робота.
+    if (typeof msg === 'string' && st.tab && !d.rows.length) { st.tab = null; d = await load(); }
     if (late()) return;
   } catch (e) { return late() ? null : isCode(e, 'not_teacher') ? location.replace('./') : login(oops(e)); }
   signedIn(true); brand.href = './panel.html';
@@ -287,7 +289,7 @@ async function work(id) {
   const touch = () => { unsaved = true; note.textContent = T('Є незбережені зміни'); delete note.dataset.warned; };
   const comments = {};
 
-  const reset = s => S[s] && danger(T('Дати пройти ще раз'), T('Відповіді цієї частини зітруться. Точно?'), async () => { await rpc('t_reset_section', { p_attempt: id, p_section: s }); unsaved = false; await work(id); });
+  const reset = s => S[s] && danger(T('Дати пройти ще раз'), T('Відповіді цієї частини й оцінка за них зітруться. Точно?'), async () => { if (unsaved) await save(); await rpc('t_reset_section', { p_attempt: id, p_section: s }); unsaved = false; await work(id); });
   const auto = s => {
     const ans = S[s] ? S[s].answers : {}, key = d.keys[s] || {};
     return h('section.card', h('div.part-head', h('h2', NAMES[s]), h('p', h('b', pts(live[s].points)), ' / 25')), h('p', T('Правильно ') + live[s].correct + T(' з ') + live[s].total + T(', перевірено автоматично')),
