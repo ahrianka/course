@@ -70,13 +70,15 @@
     'network', 'error', 'choice', 'part', 'timeout'];
 
   /* Sends one event through Tag Manager; returns false without consent.
-     The container forwards every event whose name is also in site_event, so new ones need no new tag.
+     The container forwards every event with site_event 'yes', so new ones need no new tag.
+     The mark is taken off right after, or the container's own events would be forwarded too.
      Never pass names, e-mails, phone numbers, ids or what people typed. */
   window.trackEvent = function (name, params) {
     if (!active) return false;
-    var data = { event: name, site_event: name };
+    var data = { event: name, site_event: 'yes' };
     PARAMS.forEach(function (key) { data[key] = undefined; });
     window.dataLayer.push(Object.assign(data, params));
+    window.dataLayer.push({ site_event: undefined });
     return true;
   };
 
