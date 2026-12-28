@@ -16,6 +16,7 @@ const oops = e => isCode(e, 'not_teacher_user') ? T('Ця людина вже н
   : isCode(e, 'not_graded') ? T('Результат уже опубліковано, тому всі критерії мають бути заповнені.')
   : isCode(e, 'access_code') ? T('Код має містити щонайменше 6 символів.')
   : isCode(e, 'empty_title') ? T('Потрібна назва.')
+  : isCode(e, 'bad_payment') || isCode(e, 'payments_') ? T('Перевірте учнів, суми й дати.')
   : isCode(e, 'locked') ? T('Хтось щойно почав це завдання, тому кількість питань уже не змінити. Оновіть сторінку.')
   : isCode(e, 'already_started') ? T('Учень уже почав цей тест, тому забрати його не можна.')
   : isCode(e, 'not confirmed') ? T('Спершу підтвердьте пошту за посиланням із листа.')
@@ -61,7 +62,7 @@ onLang.ask = () => { if (unsaved && !confirmLeave()) return false; unsaved = fal
 function nav(on) {
   const bar = document.getElementById('nav');
   bar.hidden = !on; section = on || '';
-  bar.replaceChildren(...[['list', T('Роботи'), list], ['tests', T('Матеріали'), tests], ['groups', T('Групи'), groups], ['people', me && me.is_admin ? T('Люди') : T('Учні'), people]].map(([k, name, go]) =>
+  bar.replaceChildren(...[['list', T('Роботи'), list], ['tests', T('Матеріали'), tests], ['groups', T('Групи'), groups], ['people', me && me.is_admin ? T('Люди') : T('Учні'), people], ...(me && me.is_admin ? [['pays', T('Оплати'), pays]] : [])].map(([k, name, go]) =>
     h('button', { type: 'button', 'aria-current': on === k ? 'page' : 'false', onclick: guard(async () => { await go(); window.scrollTo(0, 0); }) }, name)));
   return null;
 }
@@ -953,6 +954,81 @@ async function people() {
     !everyone.length && h('div.empty', h('h2', admin ? T('Ще ніхто не зареєструвався.') : T('Учнів ще немає')), !admin && h('p', T('Групу й учнів вам призначає адміністратор. Завдання можна створювати вже зараз.'))));
 }
 
+// ---------- оплати ----------
+const PLANS = [['Standard', 790], ['Plus', 990], ['Premium', 1890]];
+const money = n => Number(n).toLocaleString(LANG, { maximumFractionDigits: 2 }) + ' zł';
+// Дата без часу: опівдні, щоб часовий пояс не зсунув її на сусідній день.
+const date = d => new Date(d + 'T12:00').toLocaleDateString(LANG, { day: 'numeric', month: 'long', year: 'numeric' });
+async function pays() {
+  let everyone, teams, data, bot;
+  try { [me, everyone, teams, data, bot] = await Promise.all([rpc('t_me'), rpc('t_students'), rpc('t_groups'), rpc('t_payments'), rpc('t_tg_state')]); } catch (e) { return show(nav('pays'), h('p.notice', oops(e))); }
+  inOrder(teams);
+  const by = new Map(everyone.map(p => [p.id, p])), group = new Map(teams.map(g => [g.id, g.name])), rows = data.rows, late = y => !y.paid && y.due < data.today;
+  const who = y => by.has(y.user) ? nameOf(by.get(y.user)) : T('видалений учень'), total = list => money(list.reduce((n, y) => n + Number(y.amount), 0));
+  const done = async msg => { const y = scrollY; await pays(); scrollTo(0, y); toast(msg); };
+  const pay = async (y, on) => { await rpc('t_pay', { p_ids: [y.id], p_on: on }); await done(who(y) + ': ' + (on ? T('оплату відмічено') : T('оплату знято'))); };
+  const row = y => h('article.item.team.pay', h('div.whom', h('b', who(y)), h('small', [y.title, group.get(y.group)].filter(Boolean).join(' · '))), h('span', h('b', money(y.amount))),
+    h('span', y.paid ? h('span.state.published', T('оплачено ') + date(y.paid)) : h('span.state' + (late(y) ? '.gone' : '.none'), (late(y) ? T('прострочено, термін ') : T('до ')) + date(y.due))),
+    y.paid ? danger(T('Зняти оплату'), T('Позначити як неоплачене?'), () => pay(y, false))
+      : h('span.act', act(T('Оплачено'), () => pay(y, true)), danger(T('Видалити'), T('Видалити цю частину?'), async () => { await rpc('t_delete_payment', { p_id: y.id }); await done(T('Частину видалено')); })));
+  const has = new Set(rows.map(y => y.user)), bare = new Set(teams.flatMap(g => g.members).filter(u => by.has(u) && !by.get(u).is_teacher && !has.has(u)));
+  const open = rows.filter(y => !y.paid), stat = (label, list) => h('div', h('dt', label), h('dd', total(list)));
+  show(nav('pays'), h('div.part-head', h('h1', T('Оплати')), h('button.btn.small', { type: 'button', onclick: () => payPlan() }, T('Додати графік оплат'))),
+    rows.length > 0 && h('dl.points.big', stat(T('Оплачено'), rows.filter(y => y.paid)), stat(T('Прострочено'), open.filter(late)), stat(T('Ще попереду'), open.filter(y => !late(y)))),
+    bare.size > 0 && h('p.notice', T('Учнів у групах без графіка оплат: ') + bare.size + '. ', h('button.linkbtn', { type: 'button', onclick: () => payPlan(bare) }, T('Додати їм графік'))),
+    rows.length > 0 && listing('pays', rows, { row, hint: T('Знайти учня чи пакет'), find: y => who(y) + ' ' + (by.has(y.user) ? by.get(y.user).email : '') + ' ' + y.title,
+      tabs: [['late', T('Прострочено'), late], ['next', T('Ще попереду'), y => !y.paid && !late(y)], ['paid', T('Оплачено'), y => !!y.paid], ['all', T('Усі'), () => true]],
+      filters: [{ key: 'group', label: T('Група'), list: teams.map(g => [g.id, g.name]), is: (y, v) => y.group === v }] }),
+    !rows.length && h('div.empty', h('h2', T('Оплат ще немає')), h('p', T('Додайте учням графік: пакет, суму й терміни. Коли прийде переказ, відмітьте його тут або в Telegram.'))),
+    telegram(bot));
+}
+function telegram(bot) {
+  const box = h('div.act');
+  const connect = act(bot.linked ? T('Підключити ще один чат') : T('Підключити Telegram'), async () => {
+    const code = await rpc('t_tg_link');
+    box.replaceChildren(h('a.btn.small', { href: `https://t.me/${bot.bot}?start=${code}`, target: '_blank', rel: 'noopener' }, T('Відкрити бота')), h('span.soft', T('У Telegram натисніть «Start». Посилання одноразове й діє 15 хвилин, нікому його не пересилайте.')));
+  }, bot.linked ? '.ghost' : '');
+  box.append(connect, bot.linked > 0 && danger(T('Відключити'), T('Бот перестане писати у ваші чати. Відключити?'), async () => { await rpc('t_tg_unlink'); await pays(); toast(T('Telegram відключено')); }) || '');
+  return h('section.card', h('h2', 'Telegram'), h('p.soft', T('Щоранку о 9:00 бот надсилає звіт: заявки, оплати, борги. Там само можна переглянути учнів і відмітити оплату. Пошти й телефони він не показує.')),
+    !bot.bot ? h('p.soft', T('Бота ще не налаштовано.')) : [bot.linked > 0 && h('p', h('span.state.published', T('Підключено чатів: ') + bot.linked)), box]);
+}
+// Новий графік: кому, який пакет, скільки частин. Записується лише кнопкою внизу.
+async function payPlan(who) {
+  let everyone, teams, data;
+  try { [everyone, teams, data] = await Promise.all([rpc('t_students'), rpc('t_groups'), rpc('t_payments')]); } catch (e) { return show(nav('pays'), h('p.notice', oops(e))); }
+  inOrder(teams);
+  const now = new Set(who), plan = { group: '', name: PLANS[0][0], sum: PLANS[0][1], parts: [] }, has = new Set(data.rows.map(y => y.user));
+  const students = everyone.filter(p => !p.is_teacher), people = h('div'), parts = h('div.pay-parts'), note = h('p.unsaved', { role: 'status' });
+  const later = n => { const d = new Date(data.today + 'T12:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  // Порівну, цілими злотими; остача йде в першу частину.
+  const split = n => { const each = Math.floor(plan.sum / n); plan.parts = Array.from({ length: n }, (_, i) => ({ amount: i ? each : Math.round((plan.sum - each * (n - 1)) * 100) / 100, due: plan.parts[i] ? plan.parts[i].due : later(7 + i * 35) })); drawParts(); };
+  const ready = () => now.size > 0 && plan.name.trim() && plan.parts.every(x => x.amount > 0 && x.due);
+  const change = () => { unsaved = now.size > 0; delete note.dataset.warned; button.disabled = !ready();
+    note.textContent = !now.size ? T('Виберіть учнів.') : T('Учнів: ') + now.size + T(', кожному ') + money(plan.parts.reduce((n, x) => n + (+x.amount || 0), 0)); };
+  const go = act(T('Зберегти графік'), async () => {
+    const n = plan.parts.length, list = plan.parts.map((x, i) => ({ title: plan.name.trim() + (n > 1 ? ` ${i + 1}/${n}` : ''), amount: x.amount, due: x.due }));
+    // Група в кожного своя, тому записуємо по групах.
+    const sets = new Map(); now.forEach(u => { const g = (teams.find(x => x.id === plan.group && x.members.includes(u)) || teams.find(x => x.members.includes(u)) || {}).id || ''; sets.set(g, [...(sets.get(g) || []), u]); });
+    for (const [g, users] of sets) { await rpc('t_add_payments', { p_users: users, p_group: g || null, p_parts: list }); users.forEach(u => now.delete(u)); }
+    unsaved = false; await pays(); toast(T('Графік збережено'));
+  }), button = go.querySelector('button');
+  const drawParts = () => { parts.replaceChildren(...plan.parts.map((x, i) => h('div.pay-part', h('b', T('Частина ') + (i + 1)),
+    h('label.write', T('Сума, zł'), h('input', { type: 'number', min: '0.01', step: '0.01', value: x.amount, oninput: ev => { x.amount = +ev.target.value; change(); } })),
+    h('label.write', T('Оплатити до'), h('input', { type: 'date', value: x.due, oninput: ev => { x.due = ev.target.value; change(); } }))))); change(); };
+  const drawPeople = () => { const g = teams.find(x => x.id === plan.group);
+    people.replaceChildren(...(g ? [h('button.linkbtn', { type: 'button', onclick: () => { g.members.filter(u => students.some(p => p.id === u) && !has.has(u)).forEach(u => now.add(u)); drawPeople(); change(); } }, T('Додати всіх із групи, у кого графіка немає'))] : []),
+      picker({ items: students.filter(p => !g || g.members.includes(p.id) || now.has(p.id)).map(p => ({ id: p.id, label: nameOf(p), sub: p.email + (has.has(p.id) ? T(' · графік уже є') : '') })), was: new Set(), now, edit: true, change, hint: T('Знайти за ім’ям чи поштою'), none: T('Нікого не вибрано.') })); };
+  const sum = h('input', { type: 'number', min: '1', step: '0.01', value: plan.sum, oninput: ev => { plan.sum = +ev.target.value; split(plan.parts.length); } });
+  show(nav('pays'), back(T('Усі оплати'), pays), h('h1', T('Новий графік оплат')),
+    h('div.halves', h('section.card', h('h2', T('Кому')), teams.length > 0 && h('label.write', T('Група'), h('select', { onchange: ev => { plan.group = ev.target.value; drawPeople(); } }, h('option', { value: '' }, T('усі')), teams.map(g => h('option', { value: g.id }, g.name)))), people),
+      h('section.card', h('h2', T('Скільки й коли')),
+        h('label.write', T('Пакет'), h('select', { onchange: ev => { [plan.name, plan.sum] = PLANS[ev.target.value]; sum.value = plan.sum; split(plan.parts.length); } }, PLANS.map(([n, v], i) => h('option', { value: i }, n + ', ' + money(v))))),
+        h('label.write', T('Разом, zł'), sum),
+        h('label.write', T('Частин'), h('select', { onchange: ev => split(+ev.target.value) }, [1, 2, 3].map(n => h('option', { value: n, selected: n === 2 }, String(n))))), parts)),
+    h('div.savebar', note, h('button.linkbtn', { type: 'button', onclick: () => { unsaved = false; pays(); } }, T('Скасувати')), go));
+  drawPeople(); split(2); window.scrollTo(0, 0);
+}
+
 (async () => {
   if (!sb) return show(h('p.notice', T('Supabase ще не підключено: заповніть config.js.')));
   const out = document.getElementById('logout');
@@ -960,7 +1036,7 @@ async function people() {
   out.onclick = guard(async () => { await sb.auth.signOut(); me = null; Object.keys(kept).forEach(k => delete kept[k]); out.hidden = true; login(); });
   const { data } = await sb.auth.getSession();
   if (!data.session) return login();
-  const go = { tests, groups, people }[cameBack];
+  const go = { tests, groups, people, pays }[cameBack];
   if (!go) return list();
   try { me = await rpc('t_me'); } catch (e) { return list(); }
   out.hidden = false; go();

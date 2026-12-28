@@ -381,3 +381,11 @@ label.drop span{display:grid;gap:4px}label.drop small{color:var(--soft);font-wei
   .item.team,.item.team:not(:has(.what)){display:flex;flex-wrap:wrap}
   .item.team>.whom,.item.team>.btn{flex:1 0 100%}
 }
+
+/* Оплати */
+.item.team.pay{grid-template-columns:minmax(0,1.4fr) 110px minmax(0,1fr) auto}
+.pay-parts{display:grid;gap:14px}
+.pay-part{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;padding:14px 16px;background:var(--sand);border-radius:14px}
+.pay-part>b{grid-column:1/-1}
+.pay-part input{min-width:0;width:100%;background:#fff}
+@media (max-width:699px){.item.team.pay{grid-template-columns:auto minmax(0,1fr)}.item.team.pay>.act{grid-column:1/-1}}
