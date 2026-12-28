@@ -73,7 +73,7 @@ async function profile() {
             return T('Hasło zmienione. Na innych urządzeniach trzeba zalogować się ponownie.');
           }),
           form([], T('Wyloguj inne urządzenia'), async () => { must(await sb.auth.signOut({ scope: 'others' })); others.textContent = T('Inne urządzenia są wylogowane.'); }, oops), others),
-        cookieButton())));
+        installCard(), cookieButton())));
   app.querySelectorAll('.stack form:not(:has(label)) .btn').forEach(b => b.classList.add('ghost', 'small'));
 }
 const others = h('p.saved', { role: 'status' });

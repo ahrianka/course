@@ -105,6 +105,57 @@ function newPassword() {
   }, oops)));
 }
 
+// ---------- запасна копія ----------
+// Усе, що сервер ще не підтвердив, лежить і на пристрої: телефон може закрити застосунок або втратити зв'язок будь-якої миті.
+const spare = {
+  key: (id, s) => 'kopia:' + id + ':' + s,
+  save(id, s, answers) { if (!rehearsing) try { localStorage.setItem(this.key(id, s), JSON.stringify(answers)); } catch (e) { /* немає місця: лишається сервер */ } },
+  read(id, s) { try { return JSON.parse(localStorage.getItem(this.key(id, s))); } catch (e) { return null; } },
+  drop(id, s) { try { localStorage.removeItem(this.key(id, s)); } catch (e) { /* сховище заборонене */ } }
+};
+// Записи голосу завеликі для localStorage, тому вони в IndexedDB: { спроба: { i, blob, seconds } }.
+function voices(mode, run) {
+  return new Promise((yes, no) => {
+    const open = indexedDB.open('dogadamos', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('nagrania');
+    open.onerror = () => no(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('nagrania', mode), ask = run(tx.objectStore('nagrania'));
+      tx.oncomplete = () => { db.close(); yes(ask.result); };
+      tx.onerror = tx.onabort = () => { db.close(); no(tx.error); };
+    };
+  });
+}
+const voice = {
+  // Запис зберігаємо як байти: старі Safari не вміють тримати в базі Blob.
+  save: async (id, i, blob, seconds) => { if (!rehearsing) try { const bytes = await blob.arrayBuffer(); await voices('readwrite', x => x.put({ i, bytes, type: blob.type, seconds }, id)); } catch (e) { /* лишається в пам'яті вкладки */ } },
+  read: async id => { if (rehearsing) return null; try { const x = await voices('readonly', x => x.get(id)); return x ? { i: x.i, seconds: x.seconds, blob: new Blob([x.bytes], { type: x.type }) } : null; } catch (e) { return null; } },
+  drop: async id => { try { await voices('readwrite', x => x.delete(id)); } catch (e) { /* нічого */ } }
+};
+const nameFile = blob => 'nagranie.' + (blob.type.includes('mp4') ? 'm4a' : 'webm');
+// Записи, які лишилися на пристрої, бо застосунок закрили до надсилання.
+async function waitingVoices(tests) {
+  const out = [];
+  for (const t of tests) {
+    const a = t.attempt, st = a && a.sections.oral, kept = st && await voice.read(a.id);
+    if (!kept) continue;
+    out.push(st.finished
+      ? h('section.card.open', h('div', h('h2', T('Nagranie nie dotarło na czas')), h('p', t.title + '. ' + T('Pobierz plik i wyślij go lektorce.'))),
+        h('div.cta', h('a.btn.small', { href: URL.createObjectURL(kept.blob), download: nameFile(kept.blob) }, T('Pobierz nagranie')), h('button.linkbtn', { type: 'button', onclick: async ev => { const card = ev.target.closest('.card'); await voice.drop(a.id); card.remove(); } }, T('Usuń z urządzenia'))))
+      : h('section.card.open', h('div', h('h2', T('Nagranie czeka na wysłanie')), h('p', t.title)), h('button.btn.small', { type: 'button', onclick: () => open(a.id, 'oral') }, T('Wyślij teraz'))));
+  }
+  return out;
+}
+// Екран не гасне, доки йде частина: інакше телефон перерве запис або аудіо.
+let awake = null;
+async function keepAwake(on) {
+  try {
+    if (!on) { const x = awake; awake = null; if (x) await x.release(); }
+    else if (navigator.wakeLock && document.visibilityState === 'visible') awake = await navigator.wakeLock.request('screen');
+  } catch (e) { /* браузер не дозволив: екран поводиться як завжди */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.body.classList.contains('exam')) keepAwake(true); });
+
 // ---------- головна ----------
 async function home(note) {
   opened0 = '';
@@ -122,13 +173,15 @@ async function home(note) {
   const offset = Date.parse(d.now) - Date.now();
   const files = d.tests.filter(t => t.kind === 'material'), exams = d.tests.filter(t => t.kind !== 'material'), is = (t, x) => t.attempt && t.attempt.status === x;
   const waiting = exams.filter(t => is(t, 'submitted')), ready = exams.filter(t => is(t, 'published')), todo = exams.filter(t => !waiting.includes(t) && !ready.includes(t));
-  show(h('h1', d.name ? T('Cześć, ') + d.name.split(' ')[0] + '!' : T('Cześć!')), typeof note === 'string' && h('p.notice', note),
+  const stuck = await waitingVoices(exams);
+  show(h('h1', d.name ? T('Cześć, ') + d.name.split(' ')[0] + '!' : T('Cześć!')), typeof note === 'string' && h('p.notice', note), stuck,
     todo.map(t => testCard(t, offset)),
     waiting.length > 0 && h('section.rows', h('h2', T('Czeka na sprawdzenie')), waiting.map(t => testCard(t, offset))),
     ready.length > 0 && h('section.rows', h('h2', T('Sprawdzone')), ready.map(t => testCard(t, offset))),
     files.length > 0 && h('section.rows', h('h2', T('Materiały')), files.map(t => testCard(t, offset))),
     !d.access && h('div.empty', h('h2', T('Konto jest gotowe')), h('p', T('Dostęp do zadań otworzymy po potwierdzeniu miejsca na kursie. Gdy to zrobimy, zadania pojawią się na tej stronie.')), h('button.btn.small.ghost', { onclick: () => home() }, T('Sprawdź ponownie'))),
-    d.access && !d.tests.length && h('p.notice', T('Nie masz jeszcze zadań. Pojawią się tutaj, gdy lektorka je przydzieli.')));
+    d.access && !d.tests.length && h('p.notice', T('Nie masz jeszcze zadań. Pojawią się tutaj, gdy lektorka je przydzieli.')),
+    !rehearsing && installCard(true));
 }
 function testCard(t, offset) {
   const a = t.attempt, parts = SECTIONS.filter(s => t.parts && t.parts[s]), next = a && parts.find(s => !(a.sections[s] && a.sections[s].finished));
@@ -248,6 +301,10 @@ async function open(id, s, fresh) {
   const left = () => (end - Date.now() - offset) / 1000;
   const S = { id, s, left, test: d.test, c: d.content, answers: d.answers, plays: d.plays, busy: false, stop: [] };
   let dirty = false, timer = null, closed = false, sending = null;
+  // Копія на пристрої є лише тоді, коли сервер цих відповідей не отримав.
+  const left0 = !rehearsing && spare.read(id, s), held = s === 'oral' ? await voice.read(id) : null;
+  if (held && held.i !== (S.answers.recordings || []).length) await voice.drop(id); // це завдання сервер уже має
+  if (left0) { Object.assign(S.answers, left0); dirty = true; }
 
   const saved = h('span.saved', { 'aria-live': 'polite' }, T('Odpowiedzi zapisują się same'));
   const time = h('b.time', { role: 'timer' });
@@ -257,22 +314,23 @@ async function open(id, s, fresh) {
     if (!dirty || closed) return;
     dirty = false;
     sending = rpc('save_answers', { p_attempt: id, p_section: s, p_answers: S.answers })
-      .then(() => { saved.textContent = T('Zapisano'); }, e => {
-        if (isRefusal(e)) { saved.textContent = oops(e); return; }
+      .then(() => { if (!dirty) spare.drop(id, s); saved.textContent = T('Zapisano'); }, e => {
+        if (isRefusal(e)) { spare.drop(id, s); saved.textContent = oops(e); return; }
         dirty = true; saved.textContent = T('Brak połączenia, próbuję ponownie'); timer = setTimeout(push, 4000);
       }).finally(() => { sending = null; });
     await sending;
   };
-  S.set = (k, v) => { S.answers[k] = v; dirty = true; saved.textContent = T('Zapisuję…'); clearTimeout(timer); timer = setTimeout(push, 700); counts(); };
+  S.set = (k, v) => { S.answers[k] = v; dirty = true; spare.save(id, s, S.answers); saved.textContent = T('Zapisuję…'); clearTimeout(timer); timer = setTimeout(push, 700); counts(); };
   // Одразу пише відповіді на сервер, помилку віддає тому, хто викликав.
   S.keep = () => rpc('save_answers', { p_attempt: id, p_section: s, p_answers: S.answers });
   S.close = async () => {
     closed = true; clearTimeout(timer); if (sending) await sending;
     await rpc('finish_section', { p_attempt: id, p_section: s, p_answers: S.answers });
+    spare.drop(id, s);
     stats('test_part_done', { part: s, timeout: S.timeout ? 'yes' : 'no' }); finishedIn = id;
     cleanup();
   };
-  const cleanup = () => { closed = true; clearInterval(tick); clearTimeout(timer); S.stop.forEach(f => f()); leave = () => true; window.onbeforeunload = null; document.body.classList.remove('exam'); };
+  const cleanup = () => { closed = true; clearInterval(tick); clearTimeout(timer); S.stop.forEach(f => f()); leave = () => true; window.onbeforeunload = null; document.body.classList.remove('exam'); keepAwake(false); };
   leave = () => { if (S.recording) return false; push(); cleanup(); return true; };
   window.onbeforeunload = () => (dirty || S.recording || S.unsent) ? '' : undefined;
 
@@ -312,13 +370,13 @@ async function open(id, s, fresh) {
   const counts = () => { if (panes.length > 1) S.c.tasks.forEach((t, i) => {
     const q = allQuestions({ tasks: [t] }), n = words((S.answers.texts || {})[i]);
     tabs.children[i].lastChild.textContent = s === 'oral' ? '' : s === 'escrita' ? (n ? T('słów: ') + n : '') : q.filter(x => S.answers[x.n]).length + '/' + q.length; }); };
-  document.body.classList.add('exam');
+  document.body.classList.add('exam'); keepAwake(true);
   underlineButton(S);
   show(h('div.exambar', h('div', h('b', { lang: 'es' }, ES[s]), saved), time), tabs, panes,
     s === 'lectura' && h('p.soft', T('Zaznacz słowa w tekście, żeby je podkreślić. Kliknij podkreślenie, żeby je usunąć.')),
     s !== 'oral' && h('div.examfoot', panes.length > 1 && h('button.btn.ghost', { onclick: () => { const i = panes.findIndex(p => !p.hidden); pick((i + 1) % panes.length); } }, T('Następne zadanie')),
       h('button.btn', { onclick: () => finish(false) }, T('Zakończ część'))), ask);
-  counts(); if (mic) mic.start(); else if (panes.length > 1) pick(0); else window.scrollTo(0, 0);
+  counts(); if (left0) push(); if (mic) mic.start(held); else if (panes.length > 1) pick(0); else window.scrollTo(0, 0);
   const tick = setInterval(draw, 500);
   function draw() {
     const l = left(); time.textContent = clock(l); time.classList.toggle('low', l < 180);
@@ -571,6 +629,7 @@ function recorder(S) {
   async function upload(i, blob, seconds) {
     S.unsent = true;
     put(h('h3', T('Wysyłam nagranie')), h('p', T('Nie zamykaj strony.')));
+    await voice.save(S.id, i, blob, seconds);
     const path = S.id + '/oral-' + Date.now();
     try {
       if (done() === i) {
@@ -579,16 +638,16 @@ function recorder(S) {
         S.answers.recordings = [...(S.answers.recordings || []), { path, seconds, title: many || S.answers.choice ? taskName(S, i) : '' }];
       }
       if (i + 1 < S.c.tasks.length && S.left() > 20) {
-        await S.keep(); S.unsent = false; S.fixed = null; return ready(i + 1);
+        await S.keep(); await voice.drop(S.id); S.unsent = false; S.fixed = null; return ready(i + 1);
       }
-      await S.close(); S.unsent = false; home();
+      await S.close(); await voice.drop(S.id); S.unsent = false; home();
     } catch (e) {
-      put(h('p.notice', T('Nagranie nie dotarło. Spróbuj ponownie. Jeśli to nie pomoże, pobierz plik i wyślij go lektorce.')),
+      put(h('p.notice', T('Nagranie nie dotarło, ale jest zapisane na tym urządzeniu. Spróbuj ponownie, gdy będzie internet. Jeśli to nie pomoże, pobierz plik i wyślij go lektorce.')),
         h('button.btn', { type: 'button', onclick: () => upload(i, blob, seconds) }, T('Wyślij ponownie')),
-        h('a', { href: URL.createObjectURL(blob), download: 'nagranie.' + (blob.type.includes('mp4') ? 'm4a' : 'webm') }, T('Pobierz nagranie')));
+        h('a', { href: URL.createObjectURL(blob), download: nameFile(blob) }, T('Pobierz nagranie')));
     }
   }
-  return { box, start: () => done() >= S.c.tasks.length ? S.close().then(() => home()) : done() ? ready(done()) : S.c.prep ? prep() : ready(0) };
+  return { box, start: held => held && held.i === done() ? upload(held.i, held.blob, held.seconds) : done() >= S.c.tasks.length ? S.close().then(() => home()) : done() ? ready(done()) : S.c.prep ? prep() : ready(0) };
 }
 
 // ---------- результат ----------

@@ -1,6 +1,12 @@
 // Кабінет учня українською й іспанською. Ключ це текст із app.js, мова за замовчуванням польська. Нова мова це ще один такий словник.
 window.TEXTS = {
   uk: {
+    'Nagranie nie dotarło na czas': 'Запис не дійшов вчасно',
+    'Pobierz plik i wyślij go lektorce.': 'Завантаж файл і надішли його викладачці.',
+    'Usuń z urządzenia': 'Видалити з пристрою',
+    'Nagranie czeka na wysłanie': 'Запис чекає на надсилання',
+    'Wyślij teraz': 'Надіслати зараз',
+    'Nagranie nie dotarło, ale jest zapisane na tym urządzeniu. Spróbuj ponownie, gdy będzie internet. Jeśli to nie pomoże, pobierz plik i wyślij go lektorce.': 'Запис не дійшов, але збережений на цьому пристрої. Спробуй ще раз, коли буде інтернет. Якщо не допоможе, завантаж файл і надішли його викладачці.',
     'Wróć do panelu': 'Повернутися в панель',
     'Widok ucznia': 'Вигляд учня',
     'Tak to widzi uczeń. Nic się nie zapisuje.': 'Так це бачить учень. Нічого не зберігається.',
@@ -175,7 +181,6 @@ window.TEXTS = {
     'Kończę nagranie': 'Закінчую запис',
     'Wysyłam nagranie': 'Надсилаю запис',
     'Nie zamykaj strony.': 'Не закривай сторінку.',
-    'Nagranie nie dotarło. Spróbuj ponownie. Jeśli to nie pomoże, pobierz plik i wyślij go lektorce.': 'Запис не дійшов. Спробуй ще раз. Якщо не допоможе, завантаж файл і надішли його викладачці.',
     'Pobierz nagranie': 'Завантажити запис',
     'Powyżej progu 30 punktów': 'Вище порога 30 балів',
     'Do progu brakuje ': 'До порога бракує ',
@@ -200,6 +205,12 @@ window.TEXTS = {
     'Platforma testów | Dogadamos': 'Платформа тестів | Dogadamos'
   },
   es: {
+    'Nagranie nie dotarło na czas': 'La grabación no ha llegado a tiempo',
+    'Pobierz plik i wyślij go lektorce.': 'Descarga el archivo y envíaselo a tu profesora.',
+    'Usuń z urządzenia': 'Borrar del dispositivo',
+    'Nagranie czeka na wysłanie': 'Hay una grabación sin enviar',
+    'Wyślij teraz': 'Enviar ahora',
+    'Nagranie nie dotarło, ale jest zapisane na tym urządzeniu. Spróbuj ponownie, gdy będzie internet. Jeśli to nie pomoże, pobierz plik i wyślij go lektorce.': 'La grabación no ha llegado, pero está guardada en este dispositivo. Vuelve a intentarlo cuando haya conexión. Si no funciona, descarga el archivo y envíaselo a tu profesora.',
     'Wróć do panelu': 'Volver al panel',
     'Widok ucznia': 'Vista del estudiante',
     'Tak to widzi uczeń. Nic się nie zapisuje.': 'Así lo ve el estudiante. No se guarda nada.',
@@ -374,7 +385,6 @@ window.TEXTS = {
     'Kończę nagranie': 'Terminar la grabación',
     'Wysyłam nagranie': 'Enviando la grabación',
     'Nie zamykaj strony.': 'No cierres la página.',
-    'Nagranie nie dotarło. Spróbuj ponownie. Jeśli to nie pomoże, pobierz plik i wyślij go lektorce.': 'La grabación no ha llegado. Inténtalo de nuevo. Si no funciona, descarga el archivo y envíaselo a tu profesora.',
     'Pobierz nagranie': 'Descargar la grabación',
     'Powyżej progu 30 punktów': 'Por encima del mínimo de 30 puntos',
     'Do progu brakuje ': 'Para llegar al mínimo faltan ',
