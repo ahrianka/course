@@ -6,7 +6,8 @@ import { FROM, TO } from './settings.ts';
 
 const ORIGINS = ['https://dogadamos.com', 'https://www.dogadamos.com'];
 const HOURLY_LIMIT = 40;
-const DB = `${Deno.env.get('SUPABASE_URL')}/rest/v1/leads`;
+const REST = `${Deno.env.get('SUPABASE_URL')}/rest/v1`;
+const DB = `${REST}/leads`;
 const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 
 const clean = (v: unknown, max: number) =>
@@ -18,10 +19,21 @@ const db = (query: string, init: RequestInit = {}) =>
     headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', ...init.headers },
   });
 
+const rpc = async (name: string, args: unknown) => {
+  const r = await fetch(`${REST}/rpc/${name}`, {
+    method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(args),
+  });
+  if (!r.ok) throw new Error(`${name} ${r.status} ${(await r.text()).slice(0, 200)}`);
+  return r.json();
+};
+// Код рекомендації: 6 знаків, як у supabase/referrals.sql
+const refCode = (v: unknown) => { const s = clean(v, 12).toUpperCase(); return /^[A-HJKMNP-Z2-9]{6}$/.test(s) ? s : ''; };
+
+type Ref = { code: string; off: number | null; owner: string | null };
 type Lead = Record<'name' | 'email' | 'phone' | 'plan' | 'exam' | 'level' | 'score' | 'source', string> &
   { utm: Record<string, string> };
 
-async function mail(lead: Lead) {
+async function mail(lead: Lead, ref: Ref | null) {
   const key = Deno.env.get('BREVO_API_KEY');
   if (!key) return false;
   const utm = Object.entries(lead.utm).map(([k, v]) => `${k}=${v}`).join(', ');
@@ -29,6 +41,7 @@ async function mail(lead: Lead) {
     ['Imię', lead.name], ['E-mail', lead.email], ['Telefon', lead.phone || 'nie podano'], ['Pakiet', lead.plan],
     ['Egzamin', lead.exam], ['Test poziomu', lead.score ? `${lead.score} (${lead.level})` : lead.level],
     ['Przycisk na stronie', lead.source], ['Reklama', utm || 'brak'],
+    ...(ref?.off ? [['Z polecenia', `${ref.owner ?? 'nieznana osoba'}, zniżka ${ref.off} zł`]] : []),
   ];
   const r = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
@@ -56,6 +69,12 @@ Deno.serve(async (req: Request) => {
   };
   const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
   if (req.method === 'OPTIONS') return new Response('ok', { headers });
+  // Чи справжній код у посиланні: сторінка обіцяє знижку лише тоді.
+  if (req.method === 'GET') {
+    const code = refCode(new URL(req.url).searchParams.get('r'));
+    try { return reply({ ok: !!code && await rpc('ref_ok', { p_code: code }) === true }); }
+    catch (e) { console.error('lead: ref', String(e)); return reply({ ok: false }, 500); }
+  }
   if (req.method !== 'POST') return reply({ ok: false, error: 'method' }, 405);
 
   let d: Record<string, unknown>;
@@ -92,14 +111,17 @@ Deno.serve(async (req: Request) => {
     });
     if (!saved.ok) throw new Error(`insert ${saved.status}`);
     const [{ id }] = await saved.json();
+    // Рекомендація не має зірвати заявку: якщо тут збій, заявка все одно прийнята.
+    let ref: Ref | null = null;
+    try { ref = await rpc('ref_lead', { p_lead: id, p_code: refCode(d.ref) }); } catch (e) { console.error('lead: ref failed', id, String(e)); }
     // Заявку вже збережено: якщо лист не піде, людина все одно бачить успіх, а рядок лишається з mailed = false
     try {
-      if (await mail(lead)) await db(`?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ mailed: true }) });
+      if (await mail(lead, ref)) await db(`?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ mailed: true }) });
       else console.warn('lead: mail is not configured', id);
     } catch (e) {
       console.error('lead: mail failed', id, String(e));
     }
-    return reply({ ok: true });
+    return reply({ ok: true, ref: ref && { code: ref.code, off: ref.off } });
   } catch (e) {
     console.error('lead', String(e));
     return reply({ ok: false, error: 'server' }, 500);

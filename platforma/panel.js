@@ -19,6 +19,12 @@ const oops = e => e && e.say ? e.say
   : isCode(e, 'access_code') ? T('Код має містити щонайменше 6 символів.')
   : isCode(e, 'empty_title') ? T('Потрібна назва.')
   : isCode(e, 'bad_payment') || isCode(e, 'payments_') ? T('Перевірте учнів, суми й дати.')
+  : isCode(e, 'ref_not_paid') ? T('Друг ще не оплатив жодної частини.')
+  : isCode(e, 'ref_no_payment') ? T('Немає неоплаченої частини, від якої можна відняти знижку. Спершу додайте графік оплат.')
+  : isCode(e, 'ref_paid') ? T('Цю частину вже оплачено. Спершу зніміть оплату.')
+  : isCode(e, 'ref_used') ? T('Знижку вже враховано. Спершу поверніть суму.')
+  : isCode(e, 'ref_refused') ? T('Не додано: цього друга вже хтось привів, він уже платив або сам привів цю людину.')
+  : isCode(e, 'bad_referral') || isCode(e, 'ref_gone') ? T('Виберіть двох різних учнів або оновіть сторінку.')
   : isCode(e, 'locked') ? T('Хтось щойно почав це завдання, тому кількість питань уже не змінити. Оновіть сторінку.')
   : isCode(e, 'already_started') ? T('Учень уже почав цей тест, тому забрати його не можна.')
   : isCode(e, 'not confirmed') ? T('Спершу підтвердьте пошту за посиланням із листа.')
@@ -78,11 +84,11 @@ let section = '';
 onLang.where = () => section;
 onLang.ask = () => { if (unsaved && !confirmLeave()) return false; unsaved = false; return true; };
 // Списки живуть хвилину, роботи 15 секунд: учні здають їх без нас. Власна зміна стирає все одразу.
-const FRESH = 60000, forget = remembering({ t_me: FRESH, t_groups: FRESH, t_students: FRESH, t_library: FRESH, t_payments: FRESH, t_works: 15000, t_tg_state: 15000, t_results: 15000, t_stats: 15000,
+const FRESH = 60000, forget = remembering({ t_me: FRESH, t_groups: FRESH, t_students: FRESH, t_library: FRESH, t_payments: FRESH, t_referrals: FRESH, t_works: 15000, t_tg_state: 15000, t_results: 15000, t_stats: 15000,
   t_storage: 0, t_unused: 0, t_tests: 0, t_attempt: 0, t_person: 0, t_given: 0, t_to_notify: 0 });
 // Дані розділу просимо ще до натискання, коли на нього навели мишу: тоді він відкривається одразу.
 const AHEAD = { list: () => [['t_me'], ['t_groups'], ['t_works', worksAsk()]], tests: () => [['t_me'], ['t_library']], groups: () => [['t_me'], ['t_students'], ['t_groups']],
-  people: () => [['t_me'], ['t_students'], ['t_groups'], ['t_library']], pays: () => [['t_me'], ['t_students'], ['t_groups'], ['t_payments'], ['t_tg_state']] };
+  people: () => [['t_me'], ['t_students'], ['t_groups'], ['t_library']], pays: () => [['t_me'], ['t_students'], ['t_groups'], ['t_payments'], ['t_referrals'], ['t_tg_state']] };
 // Миша, яка лише пролітає над меню, нічого не просить.
 let aim;
 const ahead = k => { clearTimeout(aim); aim = setTimeout(() => AHEAD[k]().forEach(([name, args]) => rpc(name, args).catch(() => {})), 80); };
@@ -1229,15 +1235,15 @@ const date = d => new Date(d + 'T12:00').toLocaleDateString(LANG, { day: 'numeri
 async function pays() {
   trail.step('pays');
   const late = enter('pays');
-  let everyone, teams, data, bot;
-  try { [me, everyone, teams, data, bot] = await Promise.all([rpc('t_me'), rpc('t_students'), rpc('t_groups'), rpc('t_payments'), rpc('t_tg_state')]); } catch (e) { return late() ? null : show(nav('pays'), h('p.notice', oops(e))); }
+  let everyone, teams, data, refs, bot;
+  try { [me, everyone, teams, data, refs, bot] = await Promise.all([rpc('t_me'), rpc('t_students'), rpc('t_groups'), rpc('t_payments'), rpc('t_referrals'), rpc('t_tg_state')]); } catch (e) { return late() ? null : show(nav('pays'), h('p.notice', oops(e))); }
   if (late()) return;
   inOrder(teams);
   const by = new Map(everyone.map(p => [p.id, p])), group = new Map(teams.map(g => [g.id, g.name])), rows = data.rows, overdue = y => !y.paid && y.due < data.today;
   const who = y => by.has(y.user) ? nameOf(by.get(y.user)) : T('видалений учень'), total = list => money(list.reduce((n, y) => n + Number(y.amount), 0));
   const done = async (msg, undo) => { const y = scrollY; await pays(); scrollTo(0, y); toast(msg, undo); };
   const pay = async (y, on) => { await rpc('t_pay', { p_ids: [y.id], p_on: on }); await done(who(y) + ': ' + (on ? T('оплату відмічено') : T('оплату знято')), on && [T('Скасувати'), () => pay(y, false).catch(e => toast(oops(e)))]); };
-  const row = y => h('article.item.team.pay', h('div.whom', h('b', who(y)), h('small', [y.title, group.get(y.group)].filter(Boolean).join(' · '))), h('span', h('b', money(y.amount))),
+  const row = y => h('article.item.team.pay', h('div.whom', h('b', who(y)), h('small', [y.title, group.get(y.group)].filter(Boolean).join(' · '))), h('span', h('b', money(y.amount)), +y.off > 0 && h('small.off', T('знижка ') + money(y.off))),
     h('span', y.paid ? h('span.state.published', T('оплачено ') + date(y.paid)) : h('span.state' + (overdue(y) ? '.gone' : '.none'), (overdue(y) ? T('прострочено, термін ') : T('до ')) + date(y.due))),
     y.paid ? danger(T('Зняти оплату'), T('Позначити як неоплачене?'), () => pay(y, false))
       : h('span.act', act(T('Відмітити оплату'), () => pay(y, true)), danger(T('Видалити'), T('Видалити цю частину?'), async () => { await rpc('t_delete_payment', { p_id: y.id }); await done(T('Частину видалено')); })));
@@ -1246,11 +1252,32 @@ async function pays() {
   show(nav('pays'), h('div.part-head', h('h1', T('Оплати')), h('button.btn.small', { type: 'button', onclick: () => payPlan() }, T('Додати графік оплат'))),
     rows.length > 0 && h('dl.points.big', stat(T('Оплачено'), rows.filter(y => y.paid)), stat(T('Прострочено'), open.filter(overdue)), stat(T('Ще попереду'), open.filter(y => !overdue(y)))),
     bare.size > 0 && h('p.notice', T('Учнів у групах без графіка оплат: ') + bare.size + '. ', h('button.linkbtn', { type: 'button', onclick: () => payPlan(bare) }, T('Додати їм графік'))),
+    refs.some(r => canGive(r, 'friend') || canGive(r, 'owner')) && h('p.notice', T('Є знижки за рекомендації, які час врахувати в оплаті. '), h('button.linkbtn', { type: 'button', onclick: () => document.getElementById('refs').scrollIntoView() }, T('Показати'))),
     rows.length > 0 && listing('pays', rows, { row, hint: T('Знайти учня чи пакет'), find: y => who(y) + ' ' + (by.has(y.user) ? by.get(y.user).email : '') + ' ' + y.title,
       tabs: [['late', T('Прострочено'), overdue], ['next', T('Ще попереду'), y => !y.paid && !overdue(y)], ['paid', T('Оплачено'), y => !!y.paid], ['all', T('Усі'), () => true]],
       filters: [{ key: 'group', label: T('Група'), list: teams.map(g => [g.id, g.name]), is: (y, v) => y.group === v }] }),
     !rows.length && h('div.empty', h('h2', T('Оплат ще немає')), h('p', T('Додайте учням графік: пакет, суму й терміни. Коли прийде переказ, відмітьте його тут або в Telegram.'))),
-    telegram(bot));
+    referrals(refs, everyone.filter(p => !p.is_teacher), done), telegram(bot));
+}
+// Кому вже можна зменшити оплату: другові, щойно є графік, а тому, хто привів, після оплати друга.
+const canGive = (r, who) => !r[who].given && !!r[who].next && (who === 'friend' || r.paid);
+function referrals(refs, students, done) {
+  const give = async (r, who, on) => { await rpc('t_ref_give', { p_id: r.id, p_who: who, p_on: on });
+    await done(r[who].name + ': ' + (on ? T('суму зменшено на ') : T('суму повернуто, ')) + money(r[who].sum), on && [T('Скасувати'), () => give(r, who, false).catch(e => toast(oops(e)))]); };
+  const side = (r, who) => { const x = r[who];
+    return h('div.ref-side', h('div.whom', h('small', who === 'friend' ? T('Друг') : T('Хто привів')), h('b', x.name), x.email && x.email !== x.name && h('small', x.email)),
+      x.given ? [h('span.state.published', T('враховано ') + money(x.sum) + ', ' + x.given.title), !x.given.paid && danger(T('Повернути суму'), T('Скасувати цю знижку?'), () => give(r, who, false))]
+        : canGive(r, who) ? [act(T('Відняти ') + money(x.sum), () => give(r, who, true)), h('small.soft', x.next.title + ', ' + money(x.next.amount) + T(', до ') + date(x.next.due))]
+        : h('span.state.none', !x.user ? T('ще немає акаунта') : who === 'owner' && !r.paid ? T('чекаємо оплати друга') : T('немає неоплаченої частини'))); };
+  const row = r => h('article.ref', side(r, 'friend'), side(r, 'owner'), h('div.act', h('small.soft', shortDay(r.at)), !r.friend.given && !r.owner.given && danger(T('Видалити'), T('Видалити цю рекомендацію?'), async () => { await rpc('t_delete_referral', { p_id: r.id }); await done(T('Рекомендацію видалено')); })));
+  const pick = label => h('select', { 'aria-label': label }, h('option', { value: '' }, T('виберіть')), [...students].sort((a, b) => nameOf(a).localeCompare(nameOf(b), LANG)).map(p => h('option', { value: p.id }, nameOf(p) + (p.name ? ', ' + p.email : ''))));
+  const friend = pick(T('Друг')), owner = pick(T('Хто привів'));
+  return h('section.card', { id: 'refs' }, h('h2', T('Рекомендації')), h('p.soft', T('Друг платить на 50 zł менше, а той, хто привів, на 100 zł менше після першої оплати друга. Кнопка зменшує найближчу неоплачену частину. Якщо фактуру на неї вже виставлено, спершу виправте фактуру.')),
+    refs.length ? h('div.refs', refs.map(row)) : h('p.soft', T('Ще ніхто не прийшов за посиланням.')),
+    students.length > 1 && h('details', h('summary', T('Додати вручну')), h('p.soft', T('Якщо друг записався без посилання або з іншої пошти.')),
+      h('div.ref-add', h('label.write', T('Друг'), friend), h('label.write', T('Хто привів'), owner), act(T('Додати'), async () => {
+        if (!friend.value || !owner.value) throw { say: T('Виберіть обох.') };
+        await rpc('t_add_referral', { p_owner: owner.value, p_friend: friend.value }); await done(T('Рекомендацію додано')); }))));
 }
 function telegram(bot) {
   const box = h('div.act');

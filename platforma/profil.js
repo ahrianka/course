@@ -25,8 +25,9 @@ const secret = (label, name, fresh) => field(label, { name, type: 'password', re
 const cookieButton = () => { try { return window.siteAnalytics.settingsButton('btn small ghost cookie-choice'); } catch (e) { return false; } };
 
 async function profile() {
-  let d, user;
-  try { [d, user] = await Promise.all([rpc('my_profile'), sb.auth.getUser().then(must).then(x => x.user)]); }
+  let d, user, ref;
+  // Без посилання профіль усе одно працює.
+  try { [d, user, ref] = await Promise.all([rpc('my_profile'), sb.auth.getUser().then(must).then(x => x.user), rpc('my_referral').catch(() => null)]); }
   catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => location.reload() }, T('Spróbuj ponownie'))); }
   signedIn(true);
   const main = d.is_teacher ? 'panel.html' : './', back = d.is_teacher ? T('Wróć do panelu') : T('Wróć do zadań');
@@ -54,7 +55,8 @@ async function profile() {
             title.textContent = full_name;
             return T('Zapisano.');
           })),
-        !d.is_teacher && h('section.card', h('h2', T('Powiadomienia')), notices(d))),
+        !d.is_teacher && h('section.card', h('h2', T('Powiadomienia')), notices(d)),
+        ref && referral(ref)),
       h('div.stack',
         h('section.card', h('h2', T('E-mail')), h('p', user.email), waits,
           fold(T('Zmień e-mail'), [field(T('Nowy e-mail'), { name: 'email', type: 'email', required: true, autocomplete: 'email' }), secret(T('Obecne hasło'), 'now')], async f => {
@@ -90,6 +92,16 @@ function fold(label, fields, save) {
   const close = said => slot.replaceChildren(open, ...(said ? [said] : []));
   close();
   return slot;
+}
+// Посилання для друга. Умови ті самі, що в блоці #polec на головній.
+function referral(r) {
+  const link = location.origin + '/?r=' + r.code, said = h('p.saved', { role: 'status' });
+  const box = h('input', { type: 'text', readonly: true, value: link, 'aria-label': T('Twój link do polecania'), onfocus: () => box.select() });
+  const copy = async () => { try { await navigator.clipboard.writeText(link); said.textContent = T('Link skopiowany.'); } catch (e) { box.focus(); said.textContent = T('Zaznaczyliśmy link. Skopiuj go z pola.'); } };
+  return h('section.card', h('h2', T('Poleć kurs')), h('p', T('Kto zapisze się na kurs z Twojego linku, zapłaci 50 zł mniej. Gdy ta osoba zapłaci, odejmiemy 100 zł od Twojej następnej wpłaty. Zniżki się sumują.')),
+    h('div.share-row', box, h('button.btn.small', { type: 'button', onclick: copy }, T('Kopiuj link')),
+      navigator.share && h('button.btn.small.ghost', { type: 'button', onclick: () => navigator.share({ text: 'Zapisz się z mojego linku na kurs DELE B2, zapłacisz 50 zł mniej.', url: link }).catch(() => {}) }, T('Wyślij'))), said,
+    r.friends > 0 && h('dl.datos', h('dt', T('Zapisały się z linku')), h('dd', String(r.friends)), h('dt', T('Zapłaciły')), h('dd', String(r.paid)), h('dt', T('Twoje zniżki')), h('dd', Number(r.given) + ' zł')));
 }
 function notices(d) {
   const said = h('p.saved', { role: 'status' });

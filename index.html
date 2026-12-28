@@ -116,7 +116,7 @@
           <div class="cta">
             <a class="btn" href="#zapis">Zapisz się na kurs</a>
           </div>
-          <p class="under">Od 790 zł za cały kurs.</p>
+          <p class="under">Od 790 zł za cały kurs.<b class="ref-hero" id="ref-hero" hidden> Z polecenia zapłacisz 50 zł mniej.</b></p>
         </div>
         <div class="hero-photo">
           <p class="hand hello" lang="es"><span>¡Hola! Soy Hanna</span>
@@ -424,6 +424,27 @@
     </section>
 
     <!-- ============================================
+         REFERRALS — 50 zł off for the friend, 100 zł off for the one who recommended.
+         The sums also live in supabase/referrals.sql (friend_sum, owner_sum)
+         ============================================ -->
+    <section class="block" id="polec">
+      <div class="wrap">
+        <div class="refer">
+          <div class="refer-head">
+            <h2>Poleć kurs i zapłać 100 zł mniej</h2>
+            <p>Znasz kogoś, kto też chce zdać DELE B2? Wyślij tej osobie swój link. Ona zapłaci za kurs 50 zł mniej, a Ty 100 zł mniej.</p>
+          </div>
+          <ol class="refer-steps">
+            <li><h3>Weź swój link</h3><p>Zobaczysz go od razu po wysłaniu zgłoszenia. Masz go też w profilu na platformie.</p></li>
+            <li><h3>Wyślij go znajomej osobie</h3><p>Gdy zapisze się z Twojego linku, od ceny jej pakietu odejmiemy 50 zł.</p></li>
+            <li><h3>Zapłać 100 zł mniej</h3><p>Gdy ta osoba opłaci kurs albo jego pierwszą część, odejmiemy 100 zł od Twojej następnej wpłaty.</p></li>
+          </ol>
+          <p class="refer-fine">100 zł dostajesz za każdą poleconą osobę, zniżki się sumują. Polecona osoba nie może mieć wcześniej opłaconego u nas kursu. Jeśli masz już wszystko opłacone, zniżka obniży cenę Twojego następnego kursu. Nie wypłacamy jej w gotówce.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================
          SIGN-UP — steps and the form
          ============================================ -->
     <section class="block sand" id="zapis">
@@ -451,6 +472,7 @@
               </select>
             </label>
             <p class="note" id="lead-test" hidden></p>
+            <p class="ref-note" id="ref-note" hidden>Masz zniżkę 50 zł z polecenia. Odejmiemy ją od ceny pakietu.</p>
             <label class="hp" aria-hidden="true">Strona<input id="lead-site" name="lead-site" type="text" tabindex="-1" autocomplete="off"></label>
             <label class="consent" for="lead-consent"><input id="lead-consent" name="lead-consent" type="checkbox"><span>Zgadzam się na kontakt w sprawie kursu: mailem, a jeśli podam numer, także telefonicznie lub przez WhatsApp. Administratorem danych jest Fundacja Rozwoju Przedsiębiorczości „TwójStartUp” z siedzibą w Warszawie. Szczegóły w polityce prywatności.</span></label>
             <p class="err" id="lead-error" role="alert"></p>
@@ -479,6 +501,7 @@
           <details><summary>Jak działa platforma?</summary><p>To strona do ćwiczeń między zajęciami. Zakładasz konto, a my otwieramy Ci dostęp, gdy masz miejsce na kursie. Rozwiązujesz zadania na czas, nagrywasz wypowiedzi i wracasz do swoich wyników. Potrzebujesz tylko przeglądarki i mikrofonu.</p></details>
           <details><summary>W jakim języku są zajęcia?</summary><p>W całości po hiszpańsku, tak jak sam egzamin. Pytania organizacyjne możesz zadać po polsku.</p></details>
           <details><summary>Czy mogę zapłacić w częściach?</summary><p>Tak, w 2 równych częściach: pierwszą przed startem, drugą w połowie kursu. To 2 × 395 zł w pakiecie Standard, 2 × 495 zł w Plus i 2 × 945 zł w Premium. Do każdej wpłaty dostajesz osobną fakturę.</p></details>
+          <details><summary>Jak działa zniżka za polecenie?</summary><p>Po wysłaniu zgłoszenia dostajesz swój link. Kto zapisze się z niego na kurs, płaci 50 zł mniej. Gdy ta osoba opłaci kurs albo jego pierwszą część, Ty płacisz 100 zł mniej przy następnej wpłacie. Możesz polecić kurs kilku osobom, zniżki się sumują.</p></details>
           <details><summary>Jak zapłacić i kto wystawia fakturę?</summary><p>Płacisz przelewem na rachunek, który podajemy w odpowiedzi na zgłoszenie. Fakturę wystawia Fundacja Rozwoju Przedsiębiorczości „TwójStartUp”, bo to ona jest formalnie sprzedawcą kursu. Zajęcia prowadzi Hanna Vahina.</p></details>
           <details><summary>Co, jeśli grupa się nie zbierze?</summary><p>Zwracamy całą wpłatę na rachunek, z którego przyszła.</p></details>
           <details><summary>Ile osób jest w grupie?</summary><p>Najwyżej 10.</p></details>

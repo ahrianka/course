@@ -12,6 +12,8 @@ create table if not exists public.payments (
   marked_at timestamptz,
   created_at timestamptz not null default now()
 );
+-- Скільки вже віднято від суми за рекомендації (referrals.sql). amount це сума до сплати, вже зі знижкою.
+alter table public.payments add column if not exists discount numeric(10,2) not null default 0;
 create index if not exists payments_user on public.payments (user_id);
 create index if not exists payments_group on public.payments (group_id);
 create index if not exists payments_unpaid on public.payments (due_on) where paid_on is null;
@@ -28,7 +30,7 @@ begin
   perform private.require_admin();
   return jsonb_build_object('today', private.today(), 'rows', coalesce((
     select jsonb_agg(jsonb_build_object('id', y.id, 'user', y.user_id, 'group', y.group_id, 'title', y.title,
-      'amount', y.amount, 'due', y.due_on, 'paid', y.paid_on) order by y.due_on, y.created_at, y.id)
+      'amount', y.amount, 'off', y.discount, 'due', y.due_on, 'paid', y.paid_on) order by y.due_on, y.created_at, y.id)
     from public.payments y), '[]'));
 end $$;
 

@@ -87,6 +87,45 @@
 
 
   /* ============================================
+     REFERRAL — ?r=CODE in the address: the friend pays 50 zł less.
+     The code is kept for 60 days, so the discount survives closing the page. It is taken out of the
+     address, so it does not reach analytics and is not passed on by copying the link.
+     The discount is promised only after the server has confirmed the code.
+     ============================================ */
+  var REF_KEY = 'polecenie';
+  var REF_SHAPE = /^[A-HJKMNP-Z2-9]{6}$/;
+  var refCode = '';
+
+  (function readReferral() {
+    try {
+      var address = new URL(window.location.href);
+      var fresh = (address.searchParams.get('r') || '').trim().toUpperCase();
+      if (address.searchParams.has('r')) {
+        address.searchParams.delete('r');
+        window.history.replaceState(window.history.state, '', address.pathname + address.search + address.hash);
+      }
+      if (REF_SHAPE.test(fresh)) {
+        refCode = fresh;
+        try { localStorage.setItem(REF_KEY, JSON.stringify({ code: fresh, at: Date.now() })); } catch (e) { /* storage is off */ }
+      } else {
+        var kept = JSON.parse(localStorage.getItem(REF_KEY) || 'null');
+        if (kept && REF_SHAPE.test(kept.code) && Date.now() - kept.at < 60 * 864e5) refCode = kept.code;
+        else if (kept) localStorage.removeItem(REF_KEY);
+      }
+    } catch (e) { /* no code, no discount */ }
+    if (!refCode || !LEAD_ENDPOINT) return;
+    fetch(LEAD_ENDPOINT + '?r=' + refCode).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d) return;
+      if (!d.ok) { refCode = ''; try { localStorage.removeItem(REF_KEY); } catch (e) { /* storage is off */ } return; }
+      ['ref-hero', 'ref-note'].forEach(function (id) {
+        var note = document.getElementById(id);
+        if (note) note.hidden = false;
+      });
+    }).catch(function () { /* offline: the code still travels with the lead */ });
+  })();
+
+
+  /* ============================================
      CALENDAR — weeks to the exam, milestones
      ============================================ */
   function daysTo(iso) {
@@ -436,7 +475,37 @@
     return result;
   }
 
-  function renderDone(email, preview) {
+  /* The visitor's own link, shown right after the form is sent */
+  function shareBox(code) {
+    var link = window.location.origin + '/?r=' + code;
+    var box = el('div', { 'class': 'share' });
+    var input = el('input', { type: 'text', readonly: '', value: link, 'aria-label': 'Twój link do polecania' });
+    var copy = el('button', { type: 'button', 'class': 'btn small' }, 'Kopiuj link');
+    var said = el('p', { 'class': 'note', role: 'status' });
+    input.addEventListener('focus', function () { input.select(); });
+    copy.addEventListener('click', function () {
+      track('referral_share', { choice: 'copy' });
+      var manual = function () { input.focus(); input.select(); said.textContent = 'Zaznaczyliśmy link. Skopiuj go z pola.'; };
+      if (!navigator.clipboard) { manual(); return; }
+      navigator.clipboard.writeText(link).then(function () { said.textContent = 'Link skopiowany.'; }, manual);
+    });
+    var row = el('div', { 'class': 'share-row' });
+    row.append(input, copy);
+    if (navigator.share) {
+      var send = el('button', { type: 'button', 'class': 'btn small ghost' }, 'Wyślij');
+      send.addEventListener('click', function () {
+        track('referral_share', { choice: 'share' });
+        navigator.share({ text: 'Zapisz się z mojego linku na kurs DELE B2, zapłacisz 50 zł mniej.', url: link }).catch(function () { /* closed */ });
+      });
+      row.append(send);
+    }
+    box.append(el('h4', {}, 'Poleć kurs i zapłać 100 zł mniej'),
+      el('p', {}, 'To Twój link. Kto zapisze się z niego na kurs, zapłaci 50 zł mniej. Gdy ta osoba zapłaci, odejmiemy 100 zł od Twojej następnej wpłaty.'),
+      row, said);
+    return box;
+  }
+
+  function renderDone(email, preview, ref) {
     var box = el('div', { 'class': 'done', id: 'done', tabindex: '-1' });
     if (preview) {
       box.append(el('p', { 'class': 'notice' },
@@ -444,6 +513,9 @@
     } else {
       box.append(el('h3', { 'class': 'level' }, 'Zgłoszenie wysłane'),
         el('p', {}, 'Odpiszemy na adres ' + email + ' w ciągu 2 dni roboczych.'));
+      if (ref && ref.off) box.append(el('p', { 'class': 'ref-note' }, 'Zniżka ' + Number(ref.off) + ' zł z polecenia jest zapisana przy Twoim zgłoszeniu.'));
+      else if (ref && refCode) box.append(el('p', { 'class': 'note' }, 'Zniżki z polecenia nie mogliśmy naliczyć: link jest Twój albo kurs masz już opłacony. Jeśli to pomyłka, odpisz na naszą wiadomość.'));
+      if (ref && ref.code) box.append(shareBox(ref.code));
     }
     leadForm.replaceWith(box);
     box.focus({ preventScroll: true });
@@ -489,6 +561,7 @@
       page: window.location.href,
       source: leadSource,
       utm: getUtm(),
+      ref: refCode,
       service: LEAD_SERVICE + ' / pakiet: ' + planSelect.value,
       timestamp: getLocalTimestamp()
     };
@@ -497,9 +570,9 @@
     button.disabled = true;
     button.textContent = 'Wysyłanie...';
     try {
-      await sendLead(payload);
+      var saved = await sendLead(payload);
       track('generate_lead', { plan: payload.plan, source: payload.source, level: payload.level, score: tested ? state.score : undefined });
-      renderDone(payload.email, false);
+      renderDone(payload.email, false, saved.ref);
     } catch (err) {
       button.disabled = false;
       button.textContent = label;

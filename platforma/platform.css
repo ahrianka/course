@@ -505,3 +505,15 @@ div.tries{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 /* Вузькі телефони: логотип менший, щоб «Вийти» лишалося в межах екрана */
 @media (max-width:399px){.pf .brand img{width:112px}.top-side,.panel .top-side{gap:8px}.pf .top .wrap{column-gap:8px}}
 @media (max-width:359px){.pf .brand img{width:96px}.top-side{gap:8px;font-size:13px}}
+
+/* Рекомендації: посилання в профілі й облік в «Оплатах» */
+.share-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.share-row input{flex:1 1 200px;min-width:0;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sand);color:var(--ink);font:500 15px/1.3 var(--font)}
+.item .off{display:block;font-size:13px;white-space:nowrap}
+.refs{display:grid}
+.ref{display:grid;gap:14px 28px;padding:16px 0;border-top:1px solid var(--line)}
+.ref:first-child{border-top:0;padding-top:0}
+.ref-side{display:grid;gap:8px;align-content:start;justify-items:start;min-width:0}
+.ref-add{display:grid;gap:12px;margin-top:12px;max-width:460px}
+.ref-add select{width:100%;min-width:0}
+@media (min-width:800px){.ref{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 210px;align-items:start}.ref>.act{justify-content:flex-end}}

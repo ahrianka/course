@@ -1,6 +1,16 @@
 // Профіль українською й іспанською. Ключ це текст із profil.js.
 window.TEXTS = {
   uk: {
+    'Poleć kurs': 'Порадь курс',
+    'Kto zapisze się na kurs z Twojego linku, zapłaci 50 zł mniej. Gdy ta osoba zapłaci, odejmiemy 100 zł od Twojej następnej wpłaty. Zniżki się sumują.': 'Хто запишеться на курс за твоїм посиланням, заплатить на 50 zł менше. Коли ця людина оплатить, віднімемо 100 zł від твоєї наступної оплати. Знижки додаються.',
+    'Twój link do polecania': 'Твоє посилання для друзів',
+    'Kopiuj link': 'Копіювати посилання',
+    'Wyślij': 'Надіслати',
+    'Link skopiowany.': 'Посилання скопійовано.',
+    'Zaznaczyliśmy link. Skopiuj go z pola.': 'Посилання виділено. Скопіюй його з поля.',
+    'Zapisały się z linku': 'Записалися за посиланням',
+    'Zapłaciły': 'Оплатили',
+    'Twoje zniżki': 'Твої знижки',
     'Widok ucznia': 'Очима учня',
     'Zobacz każde zadanie tak, jak widzi je uczeń. Nic się nie zapisuje.': 'Подивіться на будь-яке завдання так, як його бачить учень. Нічого не зберігається.',
     'Otwórz widok ucznia': 'Відкрити очима учня',
@@ -53,6 +63,16 @@ window.TEXTS = {
     'Wyloguj się': 'Вийти'
   },
   es: {
+    'Poleć kurs': 'Recomienda el curso',
+    'Kto zapisze się na kurs z Twojego linku, zapłaci 50 zł mniej. Gdy ta osoba zapłaci, odejmiemy 100 zł od Twojej następnej wpłaty. Zniżki się sumują.': 'Quien se apunte al curso con tu enlace pagará 50 zł menos. Cuando esa persona pague, restaremos 100 zł de tu próximo pago. Los descuentos se suman.',
+    'Twój link do polecania': 'Tu enlace para recomendar',
+    'Kopiuj link': 'Copiar enlace',
+    'Wyślij': 'Enviar',
+    'Link skopiowany.': 'Enlace copiado.',
+    'Zaznaczyliśmy link. Skopiuj go z pola.': 'El enlace está seleccionado. Cópialo del campo.',
+    'Zapisały się z linku': 'Se han apuntado con el enlace',
+    'Zapłaciły': 'Han pagado',
+    'Twoje zniżki': 'Tus descuentos',
     'Widok ucznia': 'Vista del estudiante',
     'Zobacz każde zadanie tak, jak widzi je uczeń. Nic się nie zapisuje.': 'Mira cada tarea como la ve el estudiante. No se guarda nada.',
     'Otwórz widok ucznia': 'Abrir la vista del estudiante',
