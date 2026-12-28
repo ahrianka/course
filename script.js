@@ -56,6 +56,11 @@
     return section ? section.id : 'page';
   }
 
+  /* Analytics event; does nothing without consent (see analytics.js) */
+  function track(name, params) {
+    if (window.trackEvent) window.trackEvent(name, params);
+  }
+
   function getLocalTimestamp() {
     var d = new Date();
     var pad = function (n) { return String(n).padStart(2, '0'); };
@@ -304,6 +309,7 @@
       } else {
         state.score = scoreAnswers(state.answers);
         state.level = levelFor(state.score);
+        track('level_test_done', { level: state.level, score: state.score });
         renderResult();
       }
     }, 420);
@@ -478,6 +484,7 @@
     button.textContent = 'Wysyłanie...';
     try {
       await sendLead(payload);
+      track('generate_lead', { plan: payload.plan, source: payload.source });
       renderDone(payload.email, false);
     } catch (err) {
       button.disabled = false;
@@ -501,6 +508,7 @@
         leadSource = resolveSource(link);
         var plan = link.getAttribute('data-plan');
         if (plan) planSelect.value = plan;
+        track('signup_click', { source: leadSource, plan: plan || 'none' });
       });
     });
   }

@@ -332,6 +332,14 @@ img.arch{display:block;width:100%;height:auto;object-fit:cover;background:#fff}
 @media (max-width:699px){.foot .wrap{padding-bottom:calc(112px + env(safe-area-inset-bottom))}}
 @media (min-width:700px){.sticky-cta{display:none}}
 
+/* Zgoda na cookies */
+.consent-box{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;display:grid;gap:12px;max-width:440px;padding:16px 18px 18px;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 14px 40px rgba(34,28,26,.22);font-size:14px}
+.consent-box:focus{outline:none}
+.consent-box div{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.consent-box .btn{box-shadow:0 3px 0 var(--ink)}
+@media (min-width:700px){.consent-box{left:auto;right:20px;bottom:20px}}
+.cookie-settings{min-height:44px;padding:0;background:none;border:0;color:#fff;font:inherit;text-decoration:underline;cursor:pointer}
+
 /* Ekrany dotykowe */
 a,button,summary,label,input{-webkit-tap-highlight-color:transparent}
 .btn,.opt,.linkbtn,.burger,summary{touch-action:manipulation}
