@@ -454,3 +454,5 @@ a.btn{text-decoration:none}
 /* Вікно згоди на cookies: ніколи поверх тесту */
 .exam .consent-box{display:none}
 .cookie-choice{justify-self:start}
+/* Доки вікно відкрите, сторінку можна прокрутити так, щоб воно не закривало останніх кнопок */
+body:not(.exam):has(.consent-box) main{padding-bottom:340px}
