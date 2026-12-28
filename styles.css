@@ -138,6 +138,7 @@ img.arch{display:block;width:100%;height:auto;object-fit:cover;background:#fff}
 .festive .hat{display:block;position:absolute;left:-24px;top:-30px;width:50px;transform:rotate(-14deg)}
 @media (max-width:899px){.festive .hero .wrap{padding-top:58px}}
 @media (min-width:900px){.festive .hero .wrap{padding-top:72px}.festive .fiestas{font-size:34px}}
+.festive .holiday-price{display:block;justify-self:start;margin-bottom:-6px;padding:3px 10px;background:var(--red-tint);border-radius:999px;color:var(--red-dark);font-weight:600;font-size:13px;line-height:1.5}
 
 /* Pasek faktów */
 .facts{background:var(--sun)}
@@ -333,9 +334,10 @@ img.arch{display:block;width:100%;height:auto;object-fit:cover;background:#fff}
 .prices h3{font-size:18px}
 .prices p{font-size:15px;color:var(--soft)}
 .prices .sum{font-weight:800;font-size:40px;line-height:1;font-variant-numeric:tabular-nums;color:var(--ink)}
+.prices .next-price{margin-top:-4px;font-weight:500}
 .prices .btn{margin-top:4px}
 .prices .ticks{font-size:15px;font-weight:400;align-content:start}
-@media (min-width:900px){.prices{grid-template-columns:repeat(3,1fr);align-items:stretch}.prices>li{grid-template-rows:auto auto auto 1fr auto;align-content:stretch}.prices>li .btn{align-self:end}}
+@media (min-width:900px){.prices{grid-template-columns:repeat(3,1fr);align-items:stretch}.prices>li{display:flex;flex-direction:column;align-items:stretch}.prices>li>.holiday-price{align-self:start}.prices>li .btn{margin-top:auto}}
 .fine{display:grid;gap:8px;font-size:14px;color:var(--soft);max-width:70ch}
 
 /* Pytania, zakończenie, stopka */
