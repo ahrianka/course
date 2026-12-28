@@ -38,6 +38,9 @@ function h(sel, props, ...kids) {
 }
 function show(...kids) { app.replaceChildren(...kids.flat(9).filter(Boolean)); }
 
+// Що видно в шапці лише після входу.
+function signedIn(on) { document.body.classList.toggle('in', on); for (const id of ['logout', 'me']) document.getElementById(id).hidden = !on; }
+
 async function rpc(name, args) {
   const { data, error } = await sb.rpc(name, args);
   if (error) throw error;

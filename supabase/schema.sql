@@ -19,6 +19,8 @@ alter table public.teachers add column if not exists is_admin boolean not null d
 -- Доступ учня. Хто вже був до появи поля, лишається з доступом, нові чекають, доки адміністратор його відкриє.
 alter table public.profiles add column if not exists access boolean not null default true;
 alter table public.profiles alter column access set default false;
+-- Чи надсилати учневі лист про перевірену роботу. Вимикає сам учень у профілі.
+alter table public.profiles add column if not exists mail_results boolean not null default true;
 create table if not exists public.tests (
   id text primary key check (id ~ '^[a-z0-9-]+$'),
   title text not null,
@@ -181,6 +183,20 @@ end $$;
 create or replace trigger dele_new_user after insert on auth.users
   for each row execute function private.on_new_user();
 
+-- Ім'я й пошту людина міняє у своєму профілі через Supabase Auth, а школа бачить їх у profiles.
+create or replace function private.on_user_change() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.profiles set email = coalesce(new.email, ''),
+    full_name = coalesce(nullif(left(btrim(new.raw_user_meta_data->>'full_name'), 120), ''), full_name)
+   where id = new.id;
+  return new;
+end $$;
+
+create or replace trigger dele_user_change after update of email, raw_user_meta_data on auth.users
+  for each row when (old.email is distinct from new.email or old.raw_user_meta_data->>'full_name' is distinct from new.raw_user_meta_data->>'full_name')
+  execute function private.on_user_change();
+
 -- Запас часу після дедлайну: щоб останнє збереження або запис голосу встигли дійти.
 create or replace function private.grace(p_section text) returns interval
 language sql immutable set search_path = '' as $$
@@ -285,6 +301,27 @@ begin
     'escrita',  jsonb_build_object('points', ep, 'rubric', coalesce(g.escrita, '{}')),
     'oral',     jsonb_build_object('points', op, 'rubric', coalesce(g.oral, '{}')),
     'total', total, 'max', top);
+end $$;
+
+-- ---------- профіль ----------
+
+create or replace function public.my_profile() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare uid uuid := auth.uid();
+begin
+  if uid is null then raise exception 'not_signed_in'; end if;
+  return (select jsonb_build_object('name', p.full_name, 'email', p.email, 'is_teacher', private.is_teacher(), 'is_admin', private.is_admin(),
+      'access', private.has_access(), 'mail_results', p.mail_results,
+      'groups', coalesce((select jsonb_agg(g.name order by g.name) from public.group_members m join public.groups g on g.id = m.group_id where m.user_id = uid), '[]'),
+      'leads', coalesce((select jsonb_agg(g.name order by g.name) from public.groups g where g.teacher_id = uid), '[]'))
+    from public.profiles p where p.id = uid);
+end $$;
+
+create or replace function public.my_mail(p_on boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'not_signed_in'; end if;
+  update public.profiles set mail_results = coalesce(p_on, true) where id = auth.uid();
 end $$;
 
 -- ---------- функції учня ----------
@@ -494,7 +531,7 @@ begin
   return coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'email', u.email, 'name', p.full_name, 'title', t.title))
     from public.attempts a join auth.users u on u.id = a.user_id join public.profiles p on p.id = a.user_id
     join public.tests t on t.id = a.test_id
-    where a.id = any(p_attempts) and private.is_mine(a.user_id) and a.status = 'published' and a.notified_at is null), '[]');
+    where a.id = any(p_attempts) and private.is_mine(a.user_id) and p.mail_results and a.status = 'published' and a.notified_at is null), '[]');
 end $$;
 
 create or replace function public.t_notified(p_attempt uuid) returns void
@@ -1044,7 +1081,7 @@ do $$
 declare f text;
 begin
   foreach f in array array[
-    'my_home()', 'start_attempt(text,text)', 'start_section(uuid,text)', 'save_answers(uuid,text,jsonb)',
+    'my_home()', 'my_profile()', 'my_mail(boolean)', 'start_attempt(text,text)', 'start_section(uuid,text)', 'save_answers(uuid,text,jsonb)',
     'finish_section(uuid,text,jsonb)', 'register_play(uuid,text,text)', 'get_result(uuid)', 'my_words(uuid)',
     't_attempt(uuid)', 't_save_grade(uuid,jsonb,jsonb,text,text)', 't_publish(uuid[],boolean)',
     't_reset_section(uuid,text)', 't_close_attempt(uuid)', 't_tests(text[])', 't_save_test(text,text,jsonb)',

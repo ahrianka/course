@@ -236,7 +236,7 @@ async function list(msg) {
     d = first && await first || await load();
     if (late()) return;
   } catch (e) { return late() ? null : isCode(e, 'not_teacher') ? location.replace('./') : login(oops(e)); }
-  document.getElementById('logout').hidden = false; brand.href = './panel.html';
+  signedIn(true); brand.href = './panel.html';
   const row = a => h('article.item',
     h('div.whom', h('b', nameOf(a)), h('small', a.email), a.groups.length > 0 && h('small', a.groups.join(', '))),
     h('div.what', h('span', a.test), h('small', d.tab === 'now' ? T('пройдено частин: ') + a.done + T(' з ') + a.parts.length : T('здано ') + day(a.submitted_at))),
@@ -1158,12 +1158,12 @@ async function payPlan(who) {
   if (!sb) return show(h('p.notice', T('Supabase ще не підключено: заповніть config.js.')));
   const out = document.getElementById('logout');
   out.textContent = T('Вийти');
-  out.onclick = guard(async () => { await sb.auth.signOut(); me = null; forget(); lacking.clear(); Object.keys(kept).forEach(k => delete kept[k]); out.hidden = true; login(); });
+  out.onclick = guard(async () => { await sb.auth.signOut(); me = null; forget(); lacking.clear(); Object.keys(kept).forEach(k => delete kept[k]); signedIn(false); login(); });
   brand.onclick = ev => { if (ev.ctrlKey || ev.metaKey || ev.shiftKey || out.hidden) return; ev.preventDefault(); guard(list)(); };
   const { data } = await sb.auth.getSession();
   if (!data.session) return login();
   const go = { tests, groups, people, pays }[cameBack];
   if (!go) return list();
   try { me = await rpc('t_me'); } catch (e) { return list(); }
-  out.hidden = false; go();
+  signedIn(true); go();
 })();

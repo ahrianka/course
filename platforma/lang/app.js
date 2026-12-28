@@ -1,6 +1,8 @@
 // Кабінет учня українською й іспанською. Ключ це текст із app.js, мова за замовчуванням польська. Нова мова це ще один такий словник.
 window.TEXTS = {
   uk: {
+    'Potwierdzenie przyjęte. Zaloguj się.': 'Підтвердження прийнято. Увійди.',
+    'Profil': 'Профіль',
     'Nagraj próbę jeszcze raz': 'Записати пробу ще раз',
     'Posłuchaj próby. Tak samo usłyszy Cię lektorka.': 'Послухай пробу. Так само тебе почує викладачка.',
     'Mów przez 6 sekund zwykłym głosem, potem posłuchasz nagrania.': 'Говори 6 секунд звичайним голосом, потім послухаєш запис.',
@@ -85,7 +87,6 @@ window.TEXTS = {
     'Dostęp do zadań otworzymy po potwierdzeniu miejsca na kursie. Gdy to zrobimy, zadania pojawią się na tej stronie.': 'Доступ до завдань відкриємо, коли підтвердимо місце на курсі. Тоді завдання з’являться на цій сторінці.',
     'Sprawdź ponownie': 'Перевірити ще раз',
     'Nie masz jeszcze zadań. Pojawią się tutaj, gdy lektorka je przydzieli.': 'Завдань поки немає. Вони з’являться тут, коли викладачка їх дасть.',
-    'Zmień hasło': 'Змінити пароль',
     'Otwórz': 'Відкрити',
     'Części: ': 'Частини: ',
     '. Każda ma osobny czas, a przerwę możesz zrobić między częściami. Zegar rusza, gdy otworzysz część, i nie da się go zatrzymać.': '. Кожна має свій час, а перерву можна зробити між частинами. Годинник запускається, коли відкриєш частину, і зупинити його не можна.',
@@ -182,12 +183,13 @@ window.TEXTS = {
     'Chwileczkę…': 'Хвилинку…',
     'Ten link wygasł albo był już użyty. Zaloguj się lub poproś o nowy.': 'Це посилання застаріло або вже використане. Увійди або попроси нове.',
     'E-mail potwierdzony. Konto jest gotowe.': 'Пошту підтверджено. Акаунт готовий.',
-    'Nowy e-mail potwierdzony.': 'Нову пошту підтверджено.',
     'Przejdź do panelu lektora': 'Перейти до панелі викладача',
     'Strona kursu': 'Сторінка курсу',
     'Platforma testów | Dogadamos': 'Платформа тестів | Dogadamos'
   },
   es: {
+    'Potwierdzenie przyjęte. Zaloguj się.': 'Confirmación recibida. Inicia sesión.',
+    'Profil': 'Perfil',
     'Nagraj próbę jeszcze raz': 'Grabar otra prueba',
     'Posłuchaj próby. Tak samo usłyszy Cię lektorka.': 'Escucha la prueba. Así te oirá tu profesora.',
     'Mów przez 6 sekund zwykłym głosem, potem posłuchasz nagrania.': 'Habla 6 segundos con tu voz normal y después escucharás la grabación.',
@@ -272,7 +274,6 @@ window.TEXTS = {
     'Dostęp do zadań otworzymy po potwierdzeniu miejsca na kursie. Gdy to zrobimy, zadania pojawią się na tej stronie.': 'Abriremos el acceso a las tareas cuando confirmemos tu plaza en el curso. Entonces aparecerán en esta página.',
     'Sprawdź ponownie': 'Comprobar de nuevo',
     'Nie masz jeszcze zadań. Pojawią się tutaj, gdy lektorka je przydzieli.': 'Todavía no tienes tareas. Aparecerán aquí cuando tu profesora te las asigne.',
-    'Zmień hasło': 'Cambiar contraseña',
     'Otwórz': 'Abrir',
     'Części: ': 'Partes: ',
     '. Każda ma osobny czas, a przerwę możesz zrobić między częściami. Zegar rusza, gdy otworzysz część, i nie da się go zatrzymać.': '. Cada una tiene su propio tiempo y puedes descansar entre partes. El reloj empieza al abrir una parte y no se puede parar.',
@@ -369,7 +370,6 @@ window.TEXTS = {
     'Chwileczkę…': 'Un momento…',
     'Ten link wygasł albo był już użyty. Zaloguj się lub poproś o nowy.': 'Este enlace ha caducado o ya se ha usado. Entra o pide uno nuevo.',
     'E-mail potwierdzony. Konto jest gotowe.': 'Correo confirmado. Tu cuenta está lista.',
-    'Nowy e-mail potwierdzony.': 'Correo nuevo confirmado.',
     'Przejdź do panelu lektora': 'Ir al panel del profesor',
     'Strona kursu': 'El curso',
     'Platforma testów | Dogadamos': 'Plataforma de pruebas | Dogadamos'

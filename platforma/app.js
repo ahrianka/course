@@ -82,20 +82,20 @@ function forgot(note) {
         h('button.linkbtn', { type: 'button', onclick: () => auth('login') }, T('Wróć do logowania'))));
     }, oops), h('button.linkbtn', { type: 'button', onclick: () => auth('login') }, T('Wróć do logowania'))));
 }
-function newPassword(back) {
+function newPassword() {
   opened0 = 'pass';
   show(h('section.auth', h('h1', T('Ustaw nowe hasło')), form([field(T('Nowe hasło (co najmniej 8 znaków)'), { name: 'pass', type: 'password', required: true, minlength: 8, autocomplete: 'new-password' })], T('Zapisz hasło'), async f => {
     const { error } = await sb.auth.updateUser({ password: f.get('pass') });
     if (error) throw error;
     home(T('Hasło zmienione.'));
-  }, oops), back && h('button.linkbtn', { type: 'button', onclick: () => home() }, T('Wróć'))));
+  }, oops)));
 }
 
 // ---------- головна ----------
 async function home(note) {
   opened0 = '';
   history.replaceState(null, '', location.pathname + (asStudent ? '?uczen' : ''));
-  document.getElementById('logout').hidden = false;
+  signedIn(true);
   let d;
   try { d = await rpc('my_home'); }
   catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Spróbuj ponownie'))); }
@@ -111,8 +111,7 @@ async function home(note) {
     ready.length > 0 && h('section.rows', h('h2', T('Sprawdzone')), ready.map(t => testCard(t, offset))),
     files.length > 0 && h('section.rows', h('h2', T('Materiały')), files.map(t => testCard(t, offset))),
     !d.access && h('div.empty', h('h2', T('Konto jest gotowe')), h('p', T('Dostęp do zadań otworzymy po potwierdzeniu miejsca na kursie. Gdy to zrobimy, zadania pojawią się na tej stronie.')), h('button.btn.small.ghost', { onclick: () => home() }, T('Sprawdź ponownie'))),
-    d.access && !d.tests.length && h('p.notice', T('Nie masz jeszcze zadań. Pojawią się tutaj, gdy lektorka je przydzieli.')),
-    h('button.linkbtn', { onclick: () => newPassword(true) }, T('Zmień hasło')));
+    d.access && !d.tests.length && h('p.notice', T('Nie masz jeszcze zadań. Pojawią się tutaj, gdy lektorka je przydzieli.')));
 }
 function testCard(t, offset) {
   const a = t.attempt, parts = SECTIONS.filter(s => t.parts && t.parts[s]), next = a && parts.find(s => !(a.sections[s] && a.sections[s].finished));
@@ -600,7 +599,7 @@ async function result(id) {
   if (!sb) return show(h('section.auth', h('h1', T('Platforma testów')), h('p.notice', T('Jeszcze przygotowujemy tę stronę. Zajrzyj tu wkrótce.'))));
   const out = document.getElementById('logout');
   out.textContent = T('Wyloguj się');
-  out.onclick = async () => { if (!leave()) return; await sb.auth.signOut(); out.hidden = true; auth('login'); };
+  out.onclick = async () => { if (!leave()) return; await sb.auth.signOut(); signedIn(false); auth('login'); };
   document.querySelector('.brand').onclick = ev => {
     if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return; // нова вкладка
     if (!leave()) return ev.preventDefault();
@@ -623,9 +622,11 @@ async function result(id) {
     return auth('login', T('Ten link wygasł albo był już użyty. Zaloguj się lub poproś o nowy.'));
   }
   if (arrived.has('haslo')) { history.replaceState(null, '', location.pathname); return forgot(); }
+  if (!data.session && arrived.get('type') === 'email_change') return auth('login', T('Potwierdzenie przyjęte. Zaloguj się.'));
   if (!data.session) return cameBack === 'forgot' ? forgot() : auth(cameBack === 'signup' ? 'signup' : 'login');
-  document.getElementById('logout').hidden = false;
+  signedIn(true);
   const type = arrived.get('type');
+  if (type === 'email_change') return location.replace('profil.html#mail');
   if (type === 'recovery' || type === 'invite' || cameBack === 'pass') return newPassword();
-  home({ signup: T('E-mail potwierdzony. Konto jest gotowe.'), email_change: T('Nowy e-mail potwierdzony.') }[type]);
+  home(type === 'signup' && T('E-mail potwierdzony. Konto jest gotowe.'));
 })();
