@@ -1,137 +1,143 @@
 // Кабінет учня. Інтерфейс польською, завдання іспанською.
 'use strict';
-const NAMES = { lectura: 'Czytanie', auditiva: 'Słuchanie', escrita: 'Pisanie', oral: 'Mówienie' };
+const NAMES = { lectura: T('Czytanie'), auditiva: T('Słuchanie'), escrita: T('Pisanie'), oral: T('Mówienie') };
 const ES = { lectura: 'Comprensión de lectura', auditiva: 'Comprensión auditiva', escrita: 'Expresión e interacción escritas', oral: 'Expresión e interacción orales' };
-const plural = (n, one, few, many) => n + ' ' + (n === 1 ? one : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? few : many);
-const PLAYS = p => p.plays === 1 ? 'Każde nagranie włączysz tylko raz i nie da się go zatrzymać' : 'Każde nagranie odtworzysz najwyżej 2 razy';
+const plural = (n, one, few, many) => n + ' ' + (n === 1 || LANG === 'uk' && n % 10 === 1 && n % 100 !== 11 ? one : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? few : many);
+const PLAYS = p => p.plays === 1 ? T('Każde nagranie włączysz tylko raz i nie da się go zatrzymać') : T('Każde nagranie odtworzysz najwyżej 2 razy');
 const ABOUT = {
-  lectura: p => [plural(p.tasks, 'zadanie', 'zadania', 'zadań'), p.total && plural(p.total, 'pytanie', 'pytania', 'pytań')].filter(Boolean).join(', '),
-  auditiva: p => [plural((p.tracks || []).length, 'nagranie', 'nagrania', 'nagrań'), p.total && plural(p.total, 'pytanie', 'pytania', 'pytań')].filter(Boolean).join(', ') + '. ' + PLAYS(p),
-  escrita: p => 'Tekst na ' + p.words.join('–') + ' słów' + (p.tracks && p.tracks.length ? '. Przygotuj słuchawki, bo usłyszysz nagranie. ' + PLAYS(p) : ''),
-  oral: p => 'Przygotowanie ' + clock(p.prep) + ' min, ' + (p.record ? 'nagranie do ' + clock(p.record) + ' min' : plural(p.tasks, 'zadanie', 'zadania', 'zadań')) + '. Potrzebny mikrofon'
+  lectura: p => [plural(p.tasks, T('zadanie'), T('zadania'), T('zadań')), p.total && plural(p.total, T('pytanie'), T('pytania'), T('pytań'))].filter(Boolean).join(', '),
+  auditiva: p => [plural((p.tracks || []).length, T('nagranie'), T('nagrania'), T('nagrań')), p.total && plural(p.total, T('pytanie'), T('pytania'), T('pytań'))].filter(Boolean).join(', ') + '. ' + PLAYS(p),
+  escrita: p => T('Tekst na ') + p.words.join('–') + T(' słów') + (p.tracks && p.tracks.length ? T('. Przygotuj słuchawki, bo usłyszysz nagranie. ') + PLAYS(p) : ''),
+  oral: p => T('Przygotowanie ') + clock(p.prep) + T(' min, ') + (p.record ? T('nagranie do ') + clock(p.record) + T(' min') : plural(p.tasks, T('zadanie'), T('zadania'), T('zadań'))) + T('. Potrzebny mikrofon')
 };
 const CRITERIA = {
-  escrita: ['Zgodność z poleceniem', 'Spójność', 'Poprawność', 'Zakres językowy'],
-  oral: ['Spójność', 'Płynność', 'Poprawność', 'Zakres językowy']
+  escrita: [T('Zgodność z poleceniem'), T('Spójność'), T('Poprawność'), T('Zakres językowy')],
+  oral: [T('Spójność'), T('Płynność'), T('Poprawność'), T('Zakres językowy')]
 };
 let leave = () => true; // що зробити, коли учень іде з екрана частини
 
 const pts = n => String(n).replace('.', ',');
-const oops = e => isCode(e, 'bad_code') ? 'Ten kod nie pasuje. Sprawdź go w wiadomości od lektorki.'
-  : isCode(e, 'no_access') ? 'Dostęp do zadań jest teraz zamknięty. Napisz do lektorki.'
-  : isCode(e, 'section_closed') ? 'Czas na tę część już minął.'
-  : isCode(e, 'Invalid login') ? 'E-mail albo hasło się nie zgadza.'
-  : isCode(e, 'not confirmed') ? 'Najpierw potwierdź e-mail. Kliknij link w wiadomości od nas.'
-  : isCode(e, 'different from the old') ? 'Nowe hasło musi się różnić od starego.'
-  : isCode(e, 'reauthentication') || isCode(e, 'urrent password') ? 'Ze względów bezpieczeństwa wyloguj się i użyj opcji „Nie pamiętam hasła”.'
-  : isCode(e, 'already registered') ? 'To konto już istnieje. Zaloguj się.'
-  : isCode(e, 'Password should') || isCode(e, 'weak') ? 'Hasło jest za słabe. Użyj co najmniej 8 znaków.'
-  : isCode(e, 'rate limit') || isCode(e, 'security purposes') ? 'Za dużo prób. Odczekaj chwilę i spróbuj ponownie.'
-  : 'Coś poszło nie tak. Sprawdź internet i spróbuj ponownie.';
+const oops = e => isCode(e, 'bad_code') ? T('Ten kod nie pasuje. Sprawdź go w wiadomości od lektorki.')
+  : isCode(e, 'no_access') ? T('Dostęp do zadań jest teraz zamknięty. Napisz do lektorki.')
+  : isCode(e, 'section_closed') ? T('Czas na tę część już minął.')
+  : isCode(e, 'Invalid login') ? T('E-mail albo hasło się nie zgadza.')
+  : isCode(e, 'not confirmed') ? T('Najpierw potwierdź e-mail. Kliknij link w wiadomości od nas.')
+  : isCode(e, 'different from the old') ? T('Nowe hasło musi się różnić od starego.')
+  : isCode(e, 'reauthentication') || isCode(e, 'urrent password') ? T('Ze względów bezpieczeństwa wyloguj się i użyj opcji „Nie pamiętam hasła”.')
+  : isCode(e, 'already registered') ? T('To konto już istnieje. Zaloguj się.')
+  : isCode(e, 'Password should') || isCode(e, 'weak') ? T('Hasło jest za słabe. Użyj co najmniej 8 znaków.')
+  : isCode(e, 'rate limit') || isCode(e, 'security purposes') ? T('Za dużo prób. Odczekaj chwilę i spróbuj ponownie.')
+  : T('Coś poszło nie tak. Sprawdź internet i spróbuj ponownie.');
 
 // ---------- вхід ----------
 const PAGE = location.href.split(/[?#]/)[0];
 // Викладач потрапляє в панель. Адреса з ?uczen показує йому кабінет очима учня.
 const asStudent = new URLSearchParams(location.search).has('uczen');
+let opened0 = ''; // яка форма відкрита, щоб зміна мови її не закрила
+onLang.where = () => opened0;
 function auth(mode, note) {
+  opened0 = mode;
   const signup = mode === 'signup';
-  show(h('section.auth', h('h1', signup ? 'Załóż konto' : 'Zaloguj się'), note && h('p.notice', note),
-    h('p.soft', signup ? 'Konto jest potrzebne, żeby zapisać Twoje odpowiedzi i pokazać wynik.' : 'Tu rozwiązujesz test i sprawdzasz wynik.'),
+  show(h('section.auth', h('h1', signup ? T('Załóż konto') : T('Zaloguj się')), note && h('p.notice', note),
+    h('p.soft', signup ? T('Konto jest potrzebne, żeby zapisać Twoje odpowiedzi i pokazać wynik.') : T('Tu rozwiązujesz test i sprawdzasz wynik.')),
     form([
-      signup && field('Imię i nazwisko', { name: 'name', type: 'text', required: true, maxlength: 120, autocomplete: 'name' }),
-      field('E-mail', { name: 'email', type: 'email', required: true, autocomplete: 'email' }),
-      field(signup ? 'Hasło (co najmniej 8 znaków)' : 'Hasło', { name: 'pass', type: 'password', required: true, minlength: signup ? 8 : null, autocomplete: signup ? 'new-password' : 'current-password' }),
-      signup && h('label.consent', h('input', { type: 'checkbox', name: 'ok', required: true }), h('span', 'Zgadzam się na zapisanie moich odpowiedzi i nagrania głosu, żeby lektorka mogła sprawdzić test.'))
-    ], signup ? 'Załóż konto' : 'Zaloguj się', async f => {
+      signup && field(T('Imię i nazwisko'), { name: 'name', type: 'text', required: true, maxlength: 120, autocomplete: 'name' }),
+      field(T('E-mail'), { name: 'email', type: 'email', required: true, autocomplete: 'email' }),
+      field(signup ? T('Hasło (co najmniej 8 znaków)') : T('Hasło'), { name: 'pass', type: 'password', required: true, minlength: signup ? 8 : null, autocomplete: signup ? 'new-password' : 'current-password' }),
+      signup && h('label.consent', h('input', { type: 'checkbox', name: 'ok', required: true }), h('span', T('Zgadzam się na zapisanie moich odpowiedzi i nagrania głosu, żeby lektorka mogła sprawdzić test.')))
+    ], signup ? T('Załóż konto') : T('Zaloguj się'), async f => {
       const email = f.get('email').trim(), password = f.get('pass');
       const { data, error } = signup
         ? await sb.auth.signUp({ email, password, options: { data: { full_name: f.get('name').trim() }, emailRedirectTo: PAGE } })
         : await sb.auth.signInWithPassword({ email, password });
-      if (error && isCode(error, 'not confirmed')) return confirmEmail(email, 'To konto czeka na potwierdzenie adresu e-mail.');
+      if (error && isCode(error, 'not confirmed')) return confirmEmail(email, T('To konto czeka na potwierdzenie adresu e-mail.'));
       if (error) throw error;
       // Для вже зайнятої адреси Supabase не дає помилки, а повертає користувача без способів входу.
       if (signup && data.user && data.user.identities && !data.user.identities.length) throw new Error('already registered');
-      if (!data.session) return confirmEmail(email, 'Wysłaliśmy wiadomość na ' + email + '.');
+      if (!data.session) return confirmEmail(email, T('Wysłaliśmy wiadomość na ') + email + '.');
       home();
     }, oops),
-    h('button.linkbtn', { type: 'button', onclick: () => auth(signup ? 'login' : 'signup') }, signup ? 'Mam już konto' : 'Zarejestruj się'),
-    !signup && h('button.linkbtn', { type: 'button', onclick: () => forgot() }, 'Nie pamiętam hasła')));
+    h('button.linkbtn', { type: 'button', onclick: () => auth(signup ? 'login' : 'signup') }, signup ? T('Mam już konto') : T('Zarejestruj się')),
+    !signup && h('button.linkbtn', { type: 'button', onclick: () => forgot() }, T('Nie pamiętam hasła'))));
 }
 function confirmEmail(email, text) {
-  show(h('section.auth', h('h1', 'Potwierdź e-mail'), h('p', text + ' Kliknij link w wiadomości, a wrócisz tutaj i zaczniesz.'),
-    h('p.soft', 'Nie ma wiadomości? Sprawdź folder ze spamem albo wyślij ją jeszcze raz.'),
-    form([], 'Wyślij ponownie', async () => {
+  show(h('section.auth', h('h1', T('Potwierdź e-mail')), h('p', text + T(' Kliknij link w wiadomości, a wrócisz tutaj i zaczniesz.')),
+    h('p.soft', T('Nie ma wiadomości? Sprawdź folder ze spamem albo wyślij ją jeszcze raz.')),
+    form([], T('Wyślij ponownie'), async () => {
       const { error } = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: PAGE } });
       if (error) throw error;
-      confirmEmail(email, 'Wysłaliśmy nową wiadomość na ' + email + '.');
+      confirmEmail(email, T('Wysłaliśmy nową wiadomość na ') + email + '.');
     }, oops),
-    h('button.linkbtn', { type: 'button', onclick: () => auth('login') }, 'Wróć do logowania')));
+    h('button.linkbtn', { type: 'button', onclick: () => auth('login') }, T('Wróć do logowania'))));
 }
 function forgot(note) {
-  show(h('section.auth', h('h1', 'Nie pamiętam hasła'), note && h('p.notice', note), h('p.soft', 'Podaj e-mail z konta. Wyślemy link do ustawienia nowego hasła.'),
-    form([field('E-mail', { name: 'email', type: 'email', required: true, autocomplete: 'email' })], 'Wyślij link', async f => {
+  opened0 = 'forgot';
+  show(h('section.auth', h('h1', T('Nie pamiętam hasła')), note && h('p.notice', note), h('p.soft', T('Podaj e-mail z konta. Wyślemy link do ustawienia nowego hasła.')),
+    form([field(T('E-mail'), { name: 'email', type: 'email', required: true, autocomplete: 'email' })], T('Wyślij link'), async f => {
       const { error } = await sb.auth.resetPasswordForEmail(f.get('email').trim(), { redirectTo: PAGE });
       if (error) throw error;
-      show(h('section.auth', h('h1', 'Sprawdź pocztę'), h('p', 'Jeśli mamy konto z tym adresem, link do zmiany hasła jest już w drodze. Zajrzyj też do spamu.'),
-        h('button.linkbtn', { type: 'button', onclick: () => auth('login') }, 'Wróć do logowania')));
-    }, oops), h('button.linkbtn', { type: 'button', onclick: () => auth('login') }, 'Wróć do logowania')));
+      show(h('section.auth', h('h1', T('Sprawdź pocztę')), h('p', T('Jeśli mamy konto z tym adresem, link do zmiany hasła jest już w drodze. Zajrzyj też do spamu.')),
+        h('button.linkbtn', { type: 'button', onclick: () => auth('login') }, T('Wróć do logowania'))));
+    }, oops), h('button.linkbtn', { type: 'button', onclick: () => auth('login') }, T('Wróć do logowania'))));
 }
 function newPassword(back) {
-  show(h('section.auth', h('h1', 'Ustaw nowe hasło'), form([field('Nowe hasło (co najmniej 8 znaków)', { name: 'pass', type: 'password', required: true, minlength: 8, autocomplete: 'new-password' })], 'Zapisz hasło', async f => {
+  opened0 = 'pass';
+  show(h('section.auth', h('h1', T('Ustaw nowe hasło')), form([field(T('Nowe hasło (co najmniej 8 znaków)'), { name: 'pass', type: 'password', required: true, minlength: 8, autocomplete: 'new-password' })], T('Zapisz hasło'), async f => {
     const { error } = await sb.auth.updateUser({ password: f.get('pass') });
     if (error) throw error;
-    home('Hasło zmienione.');
-  }, oops), back && h('button.linkbtn', { type: 'button', onclick: () => home() }, 'Wróć')));
+    home(T('Hasło zmienione.'));
+  }, oops), back && h('button.linkbtn', { type: 'button', onclick: () => home() }, T('Wróć'))));
 }
 
 // ---------- головна ----------
 async function home(note) {
+  opened0 = '';
   history.replaceState(null, '', location.pathname + (asStudent ? '?uczen' : ''));
   document.getElementById('logout').hidden = false;
   let d;
   try { d = await rpc('my_home'); }
-  catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, 'Spróbuj ponownie')); }
+  catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Spróbuj ponownie'))); }
   if (d.is_teacher && !asStudent) return location.replace('panel.html');
   const offset = Date.parse(d.now) - Date.now();
   const files = d.tests.filter(t => t.kind === 'material'), exams = d.tests.filter(t => t.kind !== 'material'), is = (t, x) => t.attempt && t.attempt.status === x;
   const waiting = exams.filter(t => is(t, 'submitted')), ready = exams.filter(t => is(t, 'published')), todo = exams.filter(t => !waiting.includes(t) && !ready.includes(t));
-  show(h('h1', d.name ? 'Cześć, ' + d.name.split(' ')[0] + '!' : 'Cześć!'), typeof note === 'string' && h('p.notice', note),
-    d.is_teacher && h('p', h('a', { href: 'panel.html' }, 'Перейти до панелі викладача')),
+  show(h('h1', d.name ? T('Cześć, ') + d.name.split(' ')[0] + '!' : T('Cześć!')), typeof note === 'string' && h('p.notice', note),
+    d.is_teacher && h('p', h('a', { href: 'panel.html' }, T('Przejdź do panelu lektora'))),
     todo.map(t => testCard(t, offset)),
-    waiting.length > 0 && h('section.rows', h('h2', 'Czeka na sprawdzenie'), waiting.map(t => testCard(t, offset))),
-    ready.length > 0 && h('section.rows', h('h2', 'Sprawdzone'), ready.map(t => testCard(t, offset))),
-    files.length > 0 && h('section.rows', h('h2', 'Materiały'), files.map(t => testCard(t, offset))),
-    !d.access && h('div.empty', h('h2', 'Konto jest gotowe'), h('p', 'Dostęp do zadań otworzymy po potwierdzeniu miejsca na kursie. Gdy to zrobimy, zadania pojawią się na tej stronie.'), h('button.btn.small.ghost', { onclick: () => home() }, 'Sprawdź ponownie')),
-    d.access && !d.tests.length && h('p.notice', 'Nie masz jeszcze zadań. Pojawią się tutaj, gdy lektorka je przydzieli.'),
-    h('button.linkbtn', { onclick: () => newPassword(true) }, 'Zmień hasło'));
+    waiting.length > 0 && h('section.rows', h('h2', T('Czeka na sprawdzenie')), waiting.map(t => testCard(t, offset))),
+    ready.length > 0 && h('section.rows', h('h2', T('Sprawdzone')), ready.map(t => testCard(t, offset))),
+    files.length > 0 && h('section.rows', h('h2', T('Materiały')), files.map(t => testCard(t, offset))),
+    !d.access && h('div.empty', h('h2', T('Konto jest gotowe')), h('p', T('Dostęp do zadań otworzymy po potwierdzeniu miejsca na kursie. Gdy to zrobimy, zadania pojawią się na tej stronie.')), h('button.btn.small.ghost', { onclick: () => home() }, T('Sprawdź ponownie'))),
+    d.access && !d.tests.length && h('p.notice', T('Nie masz jeszcze zadań. Pojawią się tutaj, gdy lektorka je przydzieli.')),
+    h('button.linkbtn', { onclick: () => newPassword(true) }, T('Zmień hasło')));
 }
 function testCard(t, offset) {
   const a = t.attempt, parts = SECTIONS.filter(s => t.parts && t.parts[s]), next = a && parts.find(s => !(a.sections[s] && a.sections[s].finished));
-  if (a && t.kind === 'material') return h('article.item', h('div.whom', h('b', t.title)), h('button.btn.small.ghost', { onclick: () => material(a.id) }, 'Otwórz'));
+  if (a && t.kind === 'material') return h('article.item', h('div.whom', h('b', t.title)), h('button.btn.small.ghost', { onclick: () => material(a.id) }, T('Otwórz')));
   if (!a) return h('section.card', h('h2', t.title),
-    parts.length > 0 && h('p', 'Części: ' + parts.map(s => NAMES[s].toLowerCase()).join(', ') + '. Każda ma osobny czas, a przerwę możesz zrobić między częściami. Zegar rusza, gdy otworzysz część, i nie da się go zatrzymać.'),
-    parts.length > 0 && h('p', 'Złe odpowiedzi nie odejmują punktów, więc odpowiedz na wszystko.'),
-    form([field('Kod dostępu od lektorki', { name: 'code', type: 'text', required: true, autocomplete: 'off', autocapitalize: 'characters' })], 'Otwórz',
+    parts.length > 0 && h('p', T('Części: ') + parts.map(s => NAMES[s].toLowerCase()).join(', ') + T('. Każda ma osobny czas, a przerwę możesz zrobić między częściami. Zegar rusza, gdy otworzysz część, i nie da się go zatrzymać.')),
+    parts.length > 0 && h('p', T('Złe odpowiedzi nie odejmują punktów, więc odpowiedz na wszystko.')),
+    form([field(T('Kod dostępu od lektorki'), { name: 'code', type: 'text', required: true, autocomplete: 'off', autocapitalize: 'characters' })], T('Otwórz'),
       async f => { await rpc('start_attempt', { p_test: t.id, p_code: f.get('code') }); home(); }, oops));
   if (a.status === 'published') return h('article.item', h('div.whom', h('b', t.title)),
-    h('button.btn.small.ghost', { onclick: () => result(a.id) }, 'Zobacz wynik'));
-  if (a.status === 'submitted') return h('article.item', h('div.whom', h('b', t.title), h('small', 'Punkty zobaczysz tutaj, gdy lektorka skończy sprawdzać.')));
+    h('button.btn.small.ghost', { onclick: () => result(a.id) }, T('Zobacz wynik')));
+  if (a.status === 'submitted') return h('article.item', h('div.whom', h('b', t.title), h('small', T('Punkty zobaczysz tutaj, gdy lektorka skończy sprawdzać.'))));
   const done = parts.filter(s => a.sections[s] && a.sections[s].finished).length;
-  return h('section.card', h('h2', t.title), parts.length > 1 && h('p.soft', 'Ukończone części: ' + done + ' z ' + parts.length),
-    !parts.length && h('p.soft', 'Lektorka jeszcze to przygotowuje.'), h('ol.sections', parts.map(s => {
+  return h('section.card', h('h2', t.title), parts.length > 1 && h('p.soft', T('Ukończone części: ') + done + T(' z ') + parts.length),
+    !parts.length && h('p.soft', T('Lektorka jeszcze to przygotowuje.')), h('ol.sections', parts.map(s => {
       const st = a.sections[s];
       const left = st && !st.finished ? (Date.parse(st.deadline) - Date.now() - offset) / 1000 : 0;
       return h('li' + (st && st.finished ? '.done' : ''), h('div', h('b', NAMES[s]), h('span', ABOUT[s](t.parts[s]))),
-        st && st.finished ? h('span.state', 'Gotowe')
+        st && st.finished ? h('span.state', T('Gotowe'))
           : h('button.btn.small' + (st || s === next ? '' : '.ghost'), { onclick: () => st ? open(a.id, s) : confirmStart(a.id, s, t.parts[s]) },
-            st ? 'Wróć (' + clock(left) + ')' : 'Zacznij, ' + t.minutes[s] + ' min'));
+            st ? T('Wróć (') + clock(left) + ')' : T('Zacznij, ') + t.minutes[s] + T(' min')));
     })));
 }
 function confirmStart(id, s, part) {
   show(h('section.card.narrow', h('h1', NAMES[s]), h('p', ABOUT[s](part) + '.'),
-    h('p', 'Czas: ' + part.minutes + ' min. Zegar rusza od razu i liczy czas także po zamknięciu strony. Odpowiedzi zapisują się same.'),
+    h('p', T('Czas: ') + part.minutes + T(' min. Zegar rusza od razu i liczy czas także po zamknięciu strony. Odpowiedzi zapisują się same.')),
     (s === 'oral' || (part.tracks || []).length > 0) && soundCheck(s === 'oral'),
-    h('div.cta', h('button.btn', { onclick: ev => { ev.target.disabled = true; open(id, s); } }, 'Zaczynam'), h('button.btn.ghost', { onclick: () => home() }, 'Jeszcze nie'))));
+    h('div.cta', h('button.btn', { onclick: ev => { ev.target.disabled = true; open(id, s); } }, T('Zaczynam')), h('button.btn.ghost', { onclick: () => home() }, T('Jeszcze nie')))));
 }
 // Перевірка звуку до старту годинника.
 function soundCheck(mic) {
@@ -145,14 +151,14 @@ function soundCheck(mic) {
       if (!mic) {
         const o = ctx.createOscillator(), g = ctx.createGain();
         g.gain.value = .15; o.frequency.value = 520; o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + .7);
-        out.textContent = 'Jeśli słyszysz dźwięk, wszystko działa. Jeśli nie, zwiększ głośność.';
+        out.textContent = T('Jeśli słyszysz dźwięk, wszystko działa. Jeśli nie, zwiększ głośność.');
         return;
       }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         const an = ctx.createAnalyser(); ctx.createMediaStreamSource(stream).connect(an);
         const buf = new Uint8Array(an.fftSize), end = Date.now() + 6000; let heard = false;
-        meter.hidden = false; out.textContent = 'Powiedz coś, pasek powinien się ruszać.';
+        meter.hidden = false; out.textContent = T('Powiedz coś, pasek powinien się ruszać.');
         const t = setInterval(() => {
           an.getByteTimeDomainData(buf);
           const v = Math.max(...buf.map(x => Math.abs(x - 128))) / 128;
@@ -160,23 +166,23 @@ function soundCheck(mic) {
           meter.firstChild.style.width = Math.min(100, v * 160) + '%';
           if (Date.now() > end || !meter.isConnected) {
             clearInterval(t); stream.getTracks().forEach(x => x.stop()); ctx.close(); meter.hidden = true;
-            out.textContent = heard ? 'Mikrofon działa.' : 'Nic nie słychać. Sprawdź, czy wybrany jest dobry mikrofon.';
+            out.textContent = heard ? T('Mikrofon działa.') : T('Nic nie słychać. Sprawdź, czy wybrany jest dobry mikrofon.');
           }
         }, 80);
-      } catch (e) { out.textContent = 'Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki.'; }
+      } catch (e) { out.textContent = T('Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki.'); }
     }
-  }, mic ? 'Sprawdź mikrofon' : 'Sprawdź dźwięk'), meter, out);
+  }, mic ? T('Sprawdź mikrofon') : T('Sprawdź dźwięk')), meter, out);
 }
 
 // ---------- матеріал без питань ----------
 async function material(id) {
   let m;
-  try { m = await rpc('open_material', { p_attempt: id }); } catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, 'Wróć')); }
+  try { m = await rpc('open_material', { p_attempt: id }); } catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Wróć'))); }
   if (!m) return home();
-  show(h('button.back', { onclick: () => home() }, 'Wróć do zadań'), h('h1', m.title), m.blocks.map(b => b.t === 'text'
+  show(h('button.back', { onclick: () => home() }, T('Wróć do zadań')), h('h1', m.title), m.blocks.map(b => b.t === 'text'
     ? h('article.reading', b.title && h('h3', b.title), b.p.map(x => h('p', x)))
     : b.t === 'link' ? isLink(b.url) && h('p.attach', h('a', { href: b.url, target: '_blank', rel: 'noopener noreferrer' }, b.title || b.url))
-    : b.path && attachment(b, 'Pobierz', 'Wczytuję…', 'Plik się nie wczytał. Spróbuj ponownie.')));
+    : b.path && attachment(b, T('Pobierz'), T('Wczytuję…'), T('Plik się nie wczytał. Spróbuj ponownie.'))));
   window.scrollTo(0, 0);
 }
 
@@ -184,13 +190,13 @@ async function material(id) {
 async function open(id, s) {
   let d;
   try { d = await rpc('start_section', { p_attempt: id, p_section: s }); }
-  catch (e) { show(h('section.card.narrow', h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, 'Wróć'))); return; }
+  catch (e) { show(h('section.card.narrow', h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Wróć')))); return; }
   const offset = Date.parse(d.now) - Date.now(), end = Date.parse(d.deadline);
   const left = () => (end - Date.now() - offset) / 1000;
   const S = { id, s, left, test: d.test, c: d.content, answers: d.answers, plays: d.plays, busy: false, stop: [] };
   let dirty = false, timer = null, closed = false, sending = null;
 
-  const saved = h('span.saved', { 'aria-live': 'polite' }, 'Odpowiedzi zapisują się same');
+  const saved = h('span.saved', { 'aria-live': 'polite' }, T('Odpowiedzi zapisują się same'));
   const time = h('b.time', { role: 'timer' });
   const push = async () => {
     clearTimeout(timer);
@@ -198,13 +204,13 @@ async function open(id, s) {
     if (!dirty || closed) return;
     dirty = false;
     sending = rpc('save_answers', { p_attempt: id, p_section: s, p_answers: S.answers })
-      .then(() => { saved.textContent = 'Zapisano'; }, e => {
+      .then(() => { saved.textContent = T('Zapisano'); }, e => {
         if (isRefusal(e)) { saved.textContent = oops(e); return; }
-        dirty = true; saved.textContent = 'Brak połączenia, próbuję ponownie'; timer = setTimeout(push, 4000);
+        dirty = true; saved.textContent = T('Brak połączenia, próbuję ponownie'); timer = setTimeout(push, 4000);
       }).finally(() => { sending = null; });
     await sending;
   };
-  S.set = (k, v) => { S.answers[k] = v; dirty = true; saved.textContent = 'Zapisuję…'; clearTimeout(timer); timer = setTimeout(push, 700); counts(); };
+  S.set = (k, v) => { S.answers[k] = v; dirty = true; saved.textContent = T('Zapisuję…'); clearTimeout(timer); timer = setTimeout(push, 700); counts(); };
   // Одразу пише відповіді на сервер, помилку віддає тому, хто викликав.
   S.keep = () => rpc('save_answers', { p_attempt: id, p_section: s, p_answers: S.answers });
   S.close = async () => {
@@ -221,8 +227,8 @@ async function open(id, s) {
     if (!auto) {
       const qs = S.c.total ? S.c.total - allQuestions(S.c).filter(q => S.answers[q.n]).length : 0;
       if (!ask.open) {
-        ask.replaceChildren(h('p', qs ? 'Pytania bez odpowiedzi: ' + qs + '. Po zakończeniu nie wrócisz do tej części.' : 'Po zakończeniu nie wrócisz do tej części.'),
-          h('div.cta', h('button.btn', { onclick: () => { ask.close(); send(); } }, 'Zakończ część'), h('button.btn.ghost', { onclick: () => ask.close() }, 'Wracam do zadań')));
+        ask.replaceChildren(h('p', qs ? T('Pytania bez odpowiedzi: ') + qs + T('. Po zakończeniu nie wrócisz do tej części.') : T('Po zakończeniu nie wrócisz do tej części.')),
+          h('div.cta', h('button.btn', { onclick: () => { ask.close(); send(); } }, T('Zakończ część')), h('button.btn.ghost', { onclick: () => ask.close() }, T('Wracam do zadań'))));
         ask.showModal();
       }
       return;
@@ -232,16 +238,16 @@ async function open(id, s) {
   }
   async function send(auto) {
     S.stop.forEach(f => f());
-    show(h('section.card.narrow', h('h1', auto ? 'Czas minął' : 'Zapisuję'), h('p', 'Wysyłam odpowiedzi…')));
+    show(h('section.card.narrow', h('h1', auto ? T('Czas minął') : T('Zapisuję')), h('p', T('Wysyłam odpowiedzi…'))));
     try { await S.close(); home(); }
     catch (e) {
       if (isRefusal(e)) { cleanup(); return home(); }
-      show(h('section.card.narrow', h('h1', 'Brak połączenia'), h('p', 'Odpowiedzi jeszcze nie dotarły. Nie zamykaj strony i spróbuj ponownie.'), h('button.btn', { onclick: () => { send(auto); } }, 'Wyślij ponownie')));
+      show(h('section.card.narrow', h('h1', T('Brak połączenia')), h('p', T('Odpowiedzi jeszcze nie dotarły. Nie zamykaj strony i spróbuj ponownie.')), h('button.btn', { onclick: () => { send(auto); } }, T('Wyślij ponownie'))));
     }
   }
 
   const ask = h('dialog.ask');
-  const tabs = h('div.tabs', { role: 'group', 'aria-label': 'Zadania' });
+  const tabs = h('div.tabs', { role: 'group', 'aria-label': T('Zadania') });
   const panes = S.c.tasks.map((t, i) => task(S, t, i));
   // Говоріння: один запис на завдання, панель запису переходить за відкритим завданням.
   if (s === 'oral') S.go = (i, only) => { [...tabs.children].forEach((b, j) => { b.hidden = only ? j !== i : S.c.tasks[j].cold && j > i; }); pick(i); };
@@ -250,13 +256,13 @@ async function open(id, s) {
   if (panes.length > 1) tabs.append(...S.c.tasks.map((t, i) => h('button', { type: 'button', onclick: () => pick(i) }, t.title, h('small'))));
   const counts = () => { if (panes.length > 1) S.c.tasks.forEach((t, i) => {
     const q = allQuestions({ tasks: [t] }), n = words((S.answers.texts || {})[i]);
-    tabs.children[i].lastChild.textContent = s === 'oral' ? '' : s === 'escrita' ? (n ? 'słów: ' + n : '') : q.filter(x => S.answers[x.n]).length + '/' + q.length; }); };
+    tabs.children[i].lastChild.textContent = s === 'oral' ? '' : s === 'escrita' ? (n ? T('słów: ') + n : '') : q.filter(x => S.answers[x.n]).length + '/' + q.length; }); };
   document.body.classList.add('exam');
   underlineButton(S);
   show(h('div.exambar', h('div', h('b', { lang: 'es' }, ES[s]), saved), time), tabs, panes,
-    s === 'lectura' && h('p.soft', 'Zaznacz słowa w tekście, żeby je podkreślić. Kliknij podkreślenie, żeby je usunąć.'),
-    s !== 'oral' && h('div.examfoot', panes.length > 1 && h('button.btn.ghost', { onclick: () => { const i = panes.findIndex(p => !p.hidden); pick((i + 1) % panes.length); } }, 'Następne zadanie'),
-      h('button.btn', { onclick: () => finish(false) }, 'Zakończ część')), ask);
+    s === 'lectura' && h('p.soft', T('Zaznacz słowa w tekście, żeby je podkreślić. Kliknij podkreślenie, żeby je usunąć.')),
+    s !== 'oral' && h('div.examfoot', panes.length > 1 && h('button.btn.ghost', { onclick: () => { const i = panes.findIndex(p => !p.hidden); pick((i + 1) % panes.length); } }, T('Następne zadanie')),
+      h('button.btn', { onclick: () => finish(false) }, T('Zakończ część'))), ask);
   counts(); if (mic) mic.start(); else if (panes.length > 1) pick(0); else window.scrollTo(0, 0);
   const tick = setInterval(draw, 500);
   function draw() {
@@ -295,7 +301,7 @@ function block(S, b, i) {
     case 'text': return h('article.reading', b.title && h('h3', b.title), b.p.map(x => h('p', x)));
     case 'list': return h('div.reading', b.title && h('h3', b.title), h('dl', b.items.map(([k, v]) => [h('dt', k), h('dd', v)])));
     case 'bullets': return h('div.reading', h('ul', b.items.map(x => h('li', x))));
-    case 'image': return b.path ? attachment(b, 'Pobierz', 'Wczytuję…', 'Zdjęcie się nie wczytało. Odśwież stronę.') : [];
+    case 'image': return b.path ? attachment(b, T('Pobierz'), T('Wczytuję…'), T('Zdjęcie się nie wczytało. Odśwież stronę.')) : [];
     case 'bars': return h('div.reading', b.title && h('h3', b.title), h('dl.bars', b.items.filter(x => x.l || x.v).map(x => [h('dt', x.l), h('dd', h('span.meter', h('i', { style: 'width:' + Math.min(100, parseFloat(String(x.v).replace(',', '.')) || 0) + '%' })), h('b', x.v + ' %'))])));
     case 'options': {
       // Учень вибирає один варіант. Вибір зберігаємо, щоб викладач бачив, що саме він робив.
@@ -421,12 +427,12 @@ function picked() {
   return { root, from: from + text.length - text.trimStart().length, to: to - (text.length - text.trimEnd().length), box: r.getBoundingClientRect() };
 }
 function underlineButton(S) {
-  const btn = h('button.btn.small.inkbtn', { type: 'button', hidden: true, onpointerdown: ev => ev.preventDefault() }, 'Podkreśl');
+  const btn = h('button.btn.small.inkbtn', { type: 'button', hidden: true, onpointerdown: ev => ev.preventDefault() }, T('Podkreśl'));
   let p = null;
   const place = () => {
     p = picked(); btn.hidden = !p; if (!p) return;
     const had = (S.answers.marks || {})[p.root.dataset.ink] || [];
-    btn.textContent = had.some(([a, b]) => a <= p.from && b >= p.to) ? 'Usuń podkreślenie' : 'Podkreśl';
+    btn.textContent = had.some(([a, b]) => a <= p.from && b >= p.to) ? T('Usuń podkreślenie') : T('Podkreśl');
     btn.style.top = Math.max(70, Math.min(innerHeight - 60, p.box.bottom + 10)) + 'px';
     btn.style.left = Math.max(10, Math.min(innerWidth - btn.offsetWidth - 10, p.box.left)) + 'px';
   };
@@ -441,25 +447,25 @@ function player(S, track) {
   const most = S.c.plays || 2;
   let n = S.plays[track] || 0, ready = false;
   const audio = new Audio();
-  const info = h('span', { lang: 'pl' }), bar = h('div.meter', h('i')), btn = h('button.btn.small', { type: 'button', lang: 'pl', disabled: true });
-  const draw = () => { btn.textContent = n ? 'Posłuchaj drugi raz' : 'Posłuchaj'; btn.disabled = !ready || n >= most || S.busy; info.textContent = !ready && n < most ? 'Wczytuję nagranie…' : n >= most ? (most === 1 ? 'Nagranie odtworzone' : 'Oba odsłuchania wykorzystane') : 'Pozostałe odsłuchania: ' + (most - n); };
+  const info = h('span', { lang: LANG }), bar = h('div.meter', h('i')), btn = h('button.btn.small', { type: 'button', lang: LANG, disabled: true });
+  const draw = () => { btn.textContent = n ? T('Posłuchaj drugi raz') : T('Posłuchaj'); btn.disabled = !ready || n >= most || S.busy; info.textContent = !ready && n < most ? T('Wczytuję nagranie…') : n >= most ? (most === 1 ? T('Nagranie odtworzone') : T('Oba odsłuchania wykorzystane')) : T('Pozostałe odsłuchania: ') + (most - n); };
   (S.players = S.players || []).push(draw);
   const free = () => { S.busy = false; S.players.forEach(f => f()); };
   const halt = msg => { audio.pause(); audio.currentTime = 0; free(); if (msg) info.textContent = msg; };
   const load = async () => {
     const { data, error } = await sb.storage.from('audio').download(testOf(S) + '/' + track);
-    if (error) { info.textContent = 'Nagranie się nie wczytało.'; btn.textContent = 'Wczytaj ponownie'; btn.disabled = false; btn.onclick = () => { btn.onclick = play; load(); }; return; }
+    if (error) { info.textContent = T('Nagranie się nie wczytało.'); btn.textContent = T('Wczytaj ponownie'); btn.disabled = false; btn.onclick = () => { btn.onclick = play; load(); }; return; }
     audio.src = URL.createObjectURL(data); ready = true; draw();
   };
   const play = async () => {
     S.busy = true; S.players.forEach(f => f());
-    info.textContent = 'Trwa odtwarzanie';
+    info.textContent = T('Trwa odtwarzanie');
     try {
       // play() має йти просто з натискання, інакше Safari його блокує; лічильник перевіряємо паралельно.
       const [, ok] = await Promise.all([audio.play(), rpc('register_play', { p_attempt: S.id, p_section: S.s, p_track: track })]);
       n = ok ? n + 1 : most;
       if (!ok) halt();
-    } catch (e) { halt(isRefusal(e) ? oops(e) : 'Nie udało się odtworzyć. Spróbuj ponownie.'); }
+    } catch (e) { halt(isRefusal(e) ? oops(e) : T('Nie udało się odtworzyć. Spróbuj ponownie.')); }
   };
   btn.onclick = play;
   audio.onended = free;
@@ -472,7 +478,7 @@ const testOf = S => S.test;
 
 // Кожне завдання має свій запис. Підготовка спільна, як на іспиті; завдання з cold її не має.
 function recorder(S) {
-  const box = h('div.recorder', { lang: 'pl' }), many = S.c.tasks.length > 1;
+  const box = h('div.recorder', { lang: LANG }), many = S.c.tasks.length > 1;
   const put = (...k) => box.replaceChildren(...k.filter(Boolean));
   const done = () => (S.answers.recordings || []).length;
   let iv; S.stop.push(() => clearInterval(iv));
@@ -481,19 +487,19 @@ function recorder(S) {
   function prep() {
     const t = h('b.bigtime');
     S.go(0);
-    put(h('h3', 'Przygotowanie'), t, h('p', (many ? 'Przeczytaj zadania' : 'Przeczytaj zadanie') + ' i zanotuj pomysły na kartce. Potem nagranie zacznie się samo.'), h('button.btn', { type: 'button', onclick: () => record(0) }, many ? 'Nagrywam już zadanie 1' : 'Nagrywam już teraz'));
+    put(h('h3', T('Przygotowanie')), t, h('p', (many ? T('Przeczytaj zadania') : T('Przeczytaj zadanie')) + T(' i zanotuj pomysły na kartce. Potem nagranie zacznie się samo.')), h('button.btn', { type: 'button', onclick: () => record(0) }, many ? T('Nagrywam już zadanie 1') : T('Nagrywam już teraz')));
     count(S.c.prep, t, () => record(0));
   }
   // Між завданнями учень сам вирішує, коли почати, але час частини йде далі.
   function ready(i) {
     clearInterval(iv); S.go(i, true);
-    put(h('h3', 'Zadanie ' + (i + 1) + ' z ' + S.c.tasks.length), h('p', S.c.tasks[i].cold ? 'Tego zadania się nie przygotowuje. Przeczytaj je i zacznij mówić.' : 'Poprzednie nagranie jest zapisane. Możesz mówić dalej.'), h('button.btn', { type: 'button', onclick: () => record(i) }, 'Nagrywam zadanie ' + (i + 1)));
+    put(h('h3', T('Zadanie ') + (i + 1) + T(' z ') + S.c.tasks.length), h('p', S.c.tasks[i].cold ? T('Tego zadania się nie przygotowuje. Przeczytaj je i zacznij mówić.') : T('Poprzednie nagranie jest zapisane. Możesz mówić dalej.')), h('button.btn', { type: 'button', onclick: () => record(i) }, T('Nagrywam zadanie ') + (i + 1)));
   }
   async function record(i) {
     clearInterval(iv); S.go(i, true);
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch (e) { put(h('p.notice', 'Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki i spróbuj ponownie.'), h('button.btn', { type: 'button', onclick: () => record(i) }, 'Spróbuj ponownie')); return; }
+    catch (e) { put(h('p.notice', T('Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki i spróbuj ponownie.')), h('button.btn', { type: 'button', onclick: () => record(i) }, T('Spróbuj ponownie'))); return; }
     if (!box.isConnected) return stream.getTracks().forEach(x => x.stop()); // час частини вже вийшов
     S.fixed = i;
     const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(x => MediaRecorder.isTypeSupported(x));
@@ -503,12 +509,12 @@ function recorder(S) {
     rec.onstop = () => { clearInterval(iv); stream.getTracks().forEach(x => x.stop()); S.unsent = true; S.recording = false; upload(i, new Blob(chunks, { type: (rec.mimeType || type).split(';')[0] }), Math.round((Date.now() - began) / 1000)); };
     rec.start(1000); S.recording = true;
     const stop = () => { if (rec.state !== 'inactive') rec.stop(); };
-    put(h('h3', many ? 'Nagrywanie, zadanie ' + (i + 1) : 'Nagrywanie'), t, h('p', 'Mów najwyżej ' + clock(max) + ' min. Nagranie jest tylko jedno, jak na egzaminie.'), h('button.btn', { type: 'button', onclick: stop }, 'Kończę nagranie'));
+    put(h('h3', many ? T('Nagrywanie, zadanie ') + (i + 1) : T('Nagrywanie')), t, h('p', T('Mów najwyżej ') + clock(max) + T(' min. Nagranie jest tylko jedno, jak na egzaminie.')), h('button.btn', { type: 'button', onclick: stop }, T('Kończę nagranie')));
     count(max, t, stop);
   }
   async function upload(i, blob, seconds) {
     S.unsent = true;
-    put(h('h3', 'Wysyłam nagranie'), h('p', 'Nie zamykaj strony.'));
+    put(h('h3', T('Wysyłam nagranie')), h('p', T('Nie zamykaj strony.')));
     const path = S.id + '/oral-' + Date.now();
     try {
       if (done() === i) {
@@ -521,9 +527,9 @@ function recorder(S) {
       }
       await S.close(); S.unsent = false; home();
     } catch (e) {
-      put(h('p.notice', 'Nagranie nie dotarło. Spróbuj ponownie. Jeśli to nie pomoże, pobierz plik i wyślij go lektorce.'),
-        h('button.btn', { type: 'button', onclick: () => upload(i, blob, seconds) }, 'Wyślij ponownie'),
-        h('a', { href: URL.createObjectURL(blob), download: 'nagranie.' + (blob.type.includes('mp4') ? 'm4a' : 'webm') }, 'Pobierz nagranie'));
+      put(h('p.notice', T('Nagranie nie dotarło. Spróbuj ponownie. Jeśli to nie pomoże, pobierz plik i wyślij go lektorce.')),
+        h('button.btn', { type: 'button', onclick: () => upload(i, blob, seconds) }, T('Wyślij ponownie')),
+        h('a', { href: URL.createObjectURL(blob), download: 'nagranie.' + (blob.type.includes('mp4') ? 'm4a' : 'webm') }, T('Pobierz nagranie')));
     }
   }
   return { box, start: () => done() >= S.c.tasks.length ? S.close().then(() => home()) : done() ? ready(done()) : S.c.prep ? prep() : ready(0) };
@@ -532,54 +538,54 @@ function recorder(S) {
 // ---------- результат ----------
 async function result(id) {
   let r;
-  try { r = await rpc('get_result', { p_attempt: id }); } catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, 'Wróć')); }
+  try { r = await rpc('get_result', { p_attempt: id }); } catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Wróć'))); }
   if (!r) return home();
   const x = r.scores, parts = SECTIONS.filter(s => r.parts.includes(s)), sum = (a, b) => +(x[a].points + x[b].points).toFixed(2);
-  const group = (name, v) => h('div.group', h('p', name), h('p', h('b', pts(v)), ' / 50'), h('div.meter.pass' + (v >= 30 ? '.ok' : ''), h('i', { style: 'width:' + v * 2 + '%' })), h('p.soft', v >= 30 ? 'Powyżej progu 30 punktów' : 'Do progu brakuje ' + pts(+(30 - v).toFixed(2)) + ' pkt'));
+  const group = (name, v) => h('div.group', h('p', name), h('p', h('b', pts(v)), ' / 50'), h('div.meter.pass' + (v >= 30 ? '.ok' : ''), h('i', { style: 'width:' + v * 2 + '%' })), h('p.soft', v >= 30 ? T('Powyżej progu 30 punktów') : T('Do progu brakuje ') + pts(+(30 - v).toFixed(2)) + T(' pkt')));
   const rubric = s => h('ul.rubric', CRITERIA[s].map((c, i) => h('li', h('span', c), h('b', x[s].rubric['c' + (i + 1)] + ' / 3'))));
   const marks = s => h('ol.marks', Object.entries(r.marks[s] || {}).sort((a, b) => a[0] - b[0]).map(([n, m]) =>
-    h('li' + (m.ok ? '.ok' : '.no'), h('b', n), h('span', m.answer || 'brak'), h('span', m.ok ? 'dobrze' : 'źle'))));
-  const auto = s => [x[s].total > 0 ? h('p', 'Dobre odpowiedzi: ' + x[s].correct + ' z ' + x[s].total) : h('p', 'Bez pytań.'), marks(s)];
+    h('li' + (m.ok ? '.ok' : '.no'), h('b', n), h('span', m.answer || T('brak')), h('span', m.ok ? T('dobrze') : T('źle')))));
+  const auto = s => [x[s].total > 0 ? h('p', T('Dobre odpowiedzi: ') + x[s].correct + T(' z ') + x[s].total) : h('p', T('Bez pytań.')), marks(s)];
   const body = {
     lectura: () => auto('lectura'), auditiva: () => auto('auditiva'),
-    escrita: () => [rubric('escrita'), r.comments && r.comments.escrita && h('blockquote.hand', r.comments.escrita), r.letter && h('details', h('summary', 'Twój tekst'), h('p.pre', { lang: 'es' }, r.letter))],
+    escrita: () => [rubric('escrita'), r.comments && r.comments.escrita && h('blockquote.hand', r.comments.escrita), r.letter && h('details', h('summary', T('Twój tekst')), h('p.pre', { lang: 'es' }, r.letter))],
     oral: () => [rubric('oral'), r.comments && r.comments.oral && h('blockquote.hand', r.comments.oral)]
   };
-  show(h('button.back', { onclick: () => home() }, 'Wróć do zadań'), h('h1', 'Twój wynik'), h('p.soft', r.title),
+  show(h('button.back', { onclick: () => home() }, T('Wróć do zadań')), h('h1', T('Twój wynik')), h('p.soft', r.title),
     r.kind ? x.max > 0 && h('section.card.total', h('p.sum', Math.round(x.total / x.max * 100) + '%'))
-      : h('section.card.total', h('p.sum', pts(x.total), h('span', ' / 100')), h('div.groups', group('Czytanie i pisanie', sum('lectura', 'escrita')), group('Słuchanie i mówienie', sum('auditiva', 'oral'))),
-        h('p.soft', 'Na egzaminie DELE trzeba mieć co najmniej 30 punktów w każdej z tych dwóch grup. To krótki test, więc wynik jest orientacyjny.')),
+      : h('section.card.total', h('p.sum', pts(x.total), h('span', ' / 100')), h('div.groups', group(T('Czytanie i pisanie'), sum('lectura', 'escrita')), group(T('Słuchanie i mówienie'), sum('auditiva', 'oral'))),
+        h('p.soft', T('Na egzaminie DELE trzeba mieć co najmniej 30 punktów w każdej z tych dwóch grup. To krótki test, więc wynik jest orientacyjny.'))),
     h('div.results', parts.map(s => h('section.card', h('div.part-head', h('h2', NAMES[s]), x[s].points !== null && h('p', h('b', pts(x[s].points)), ' / 25')), body[s]()))));
   window.scrollTo(0, 0);
 }
 
 // ---------- старт ----------
 (async () => {
-  if (!sb) return show(h('section.auth', h('h1', 'Platforma testów'), h('p.notice', 'Jeszcze przygotowujemy tę stronę. Zajrzyj tu wkrótce.')));
+  if (!sb) return show(h('section.auth', h('h1', T('Platforma testów')), h('p.notice', T('Jeszcze przygotowujemy tę stronę. Zajrzyj tu wkrótce.'))));
   const out = document.getElementById('logout');
-  out.textContent = 'Wyloguj się';
+  out.textContent = T('Wyloguj się');
   out.onclick = async () => { if (!leave()) return; await sb.auth.signOut(); out.hidden = true; auth('login'); };
   document.querySelector('.brand').onclick = ev => { ev.preventDefault(); if (!out.hidden && leave()) home(); };
   // Посилання з листа веде на наш домен і несе одноразовий код, який обмінюємо на вхід.
   let expired = arrived.has('error');
   if (arrived.has('token_hash')) {
-    show(h('p.soft', 'Chwileczkę…'));
+    show(h('p.soft', T('Chwileczkę…')));
     const kind = arrived.get('type');
     const { error } = await sb.auth.verifyOtp({ token_hash: arrived.get('token_hash'), type: ['signup', 'magiclink'].includes(kind) ? 'email' : kind });
     // Без відповіді сервера код ще чинний, тому лишаємо його в адресі для повтору.
-    if (error && !(error.status >= 400 && error.status < 500 && error.status !== 429)) return show(h('p.notice', oops(error)), h('button.btn', { onclick: () => location.reload() }, 'Spróbuj ponownie'));
+    if (error && !(error.status >= 400 && error.status < 500 && error.status !== 429)) return show(h('p.notice', oops(error)), h('button.btn', { onclick: () => location.reload() }, T('Spróbuj ponownie')));
     expired = !!error;
     history.replaceState(null, '', location.pathname);
   }
   const { data } = await sb.auth.getSession();
   if (expired) {
     history.replaceState(null, '', location.pathname);
-    return auth('login', 'Ten link wygasł albo był już użyty. Zaloguj się lub poproś o nowy.');
+    return auth('login', T('Ten link wygasł albo był już użyty. Zaloguj się lub poproś o nowy.'));
   }
   if (arrived.has('haslo')) { history.replaceState(null, '', location.pathname); return forgot(); }
-  if (!data.session) return auth('login');
+  if (!data.session) return cameBack === 'forgot' ? forgot() : auth(cameBack === 'signup' ? 'signup' : 'login');
   document.getElementById('logout').hidden = false;
   const type = arrived.get('type');
-  if (type === 'recovery' || type === 'invite') return newPassword();
-  home({ signup: 'E-mail potwierdzony. Konto jest gotowe.', email_change: 'Nowy e-mail potwierdzony.' }[type]);
+  if (type === 'recovery' || type === 'invite' || cameBack === 'pass') return newPassword();
+  home({ signup: T('E-mail potwierdzony. Konto jest gotowe.'), email_change: T('Nowy e-mail potwierdzony.') }[type]);
 })();

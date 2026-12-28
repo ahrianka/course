@@ -5,6 +5,18 @@ const cfg = window.PLATFORM;
 const arrived = new URLSearchParams(location.hash.slice(1));
 const sb = cfg.url ? supabase.createClient(cfg.url, cfg.key) : null;
 const app = document.getElementById('app');
+// Мова інтерфейсу. Тексти в коді написані мовою сторінки, інші мови лежать у lang/. Завдання завжди іспанською.
+const LANGS = { uk: ['UA', 'Українська'], pl: ['PL', 'Polski'] };
+const HOME_LANG = document.documentElement.lang;
+let LANG = HOME_LANG;
+try { const x = localStorage.getItem('lang'); if (LANGS[x]) LANG = x; } catch (e) { /* сховище заборонене */ }
+const T = s => LANG === HOME_LANG ? s : window.TEXTS[LANG][s] || s;
+// Сторінка може заборонити зміну мови (незбережене) і запам'ятати, куди повернутися після перезавантаження.
+const onLang = { ask: () => true, where: () => '' };
+const cameBack = (() => { try { const x = sessionStorage.getItem('where') || ''; sessionStorage.removeItem('where'); return x; } catch (e) { return ''; } })();
+document.documentElement.lang = LANG;
+document.title = T(document.title);
+document.querySelectorAll('[data-t]').forEach(n => { n.textContent = T(n.textContent); });
 const SECTIONS = ['lectura', 'auditiva', 'escrita', 'oral'];
 
 // h('p.note', {onclick}, 'текст', вузол). Текст завжди йде як текст, не як HTML.
@@ -76,3 +88,9 @@ function attachment(b, label, wait, fail) {
   box.append(info);
   return box;
 }
+
+document.querySelector('.top-side').prepend(h('select.lang', { 'aria-label': 'Мова / Język', onchange: ev => {
+  if (!onLang.ask()) { ev.target.value = LANG; return; }
+  try { localStorage.setItem('lang', ev.target.value); sessionStorage.setItem('where', onLang.where()); } catch (e) { /* сховище заборонене */ }
+  location.reload();
+} }, Object.entries(LANGS).map(([k, [short, name]]) => h('option', { value: k, title: name, selected: k === LANG }, short))));
