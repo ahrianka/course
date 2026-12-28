@@ -11,10 +11,10 @@
 
   /* ---- Config ---- */
 
-  /* Address that receives leads as JSON (POST), for example a Google Apps
-     Script web app that forwards them by e-mail. Empty = preview mode: nothing is sent
+  /* Address that receives leads as JSON (POST), the Supabase
+     function in supabase/functions/lead: it stores them and e-mails the school. Empty = preview mode: nothing is sent
      and the page says so. */
-  var LEAD_ENDPOINT = '';
+  var LEAD_ENDPOINT = 'https://amxxdiucrhwnneuaontn.supabase.co/functions/v1/lead';
   var LEAD_SERVICE = 'Kurs DELE B2 online';
 
   /* Exam sat at the end of the course; also sent with every lead. */
@@ -407,7 +407,7 @@
   async function sendLead(payload) {
     var response = await fetch(LEAD_ENDPOINT, {
       method: 'POST',
-      /* text/plain keeps this a simple request: Google Apps Script cannot answer a CORS preflight */
+      /* text/plain keeps this a simple request, so there is no CORS preflight */
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload)
     });
@@ -461,7 +461,7 @@
     var payload = {
       name: name.value.trim(),
       email: email.value.trim(),
-      phone: phone.value.trim() || 'Nie podano',
+      phone: phone.value.trim(),
       exam: EXAM,
       plan: planSelect.value,
       level: tested ? state.level : 'bez testu',
