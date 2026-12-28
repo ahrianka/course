@@ -1,6 +1,6 @@
 // Лист учневі: роботу перевірено. Викликає панель після публікації результату.
 // Права перевіряє база: t_to_notify приймає лише викладача, тому токен передаємо як є.
-// Секрети: BREVO_API_KEY, MAIL_FROM (адреса, підтверджена в Brevo), за потреби SITE_URL.
+// Секрет: BREVO_API_KEY. За потреби MAIL_FROM (типово noreply@dogadamos.com) і SITE_URL.
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -29,7 +29,7 @@ function letter(name: string, title: string, url: string) {
         </td></tr></table>
       </td></tr>
       <tr><td style="padding:18px 32px 26px;border-top:1px solid #EADFD6;${FONT};font-size:13px;line-height:1.6;color:#6B625E">
-        <p style="margin:0">Przycisk nie działa? Skopiuj ten link do przeglądarki:<br><a href="${esc(url)}" style="color:#C8102E;word-break:break-all">${esc(url)}</a></p>
+        <p style="margin:0">Jeśli przycisk nie działa, skopiuj ten link i wklej go w przeglądarce:<br><a href="${esc(url)}" style="color:#C8102E;word-break:break-all">${esc(url)}</a></p>
       </td></tr>
     </table>
   </td></tr>
@@ -61,8 +61,8 @@ Deno.serve(async (req: Request) => {
     return reply({ error: 'forbidden' }, 403);
   }
 
-  const key = Deno.env.get('BREVO_API_KEY'), from = Deno.env.get('MAIL_FROM');
-  if (!key || !from) return reply({ off: true });
+  const key = Deno.env.get('BREVO_API_KEY'), from = Deno.env.get('MAIL_FROM') ?? 'noreply@dogadamos.com';
+  if (!key) return reply({ off: true });
   const url = Deno.env.get('SITE_URL') ?? 'https://dogadamos.com/platforma/';
   let sent = 0, failed = 0;
   for (const x of list) {

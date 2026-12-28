@@ -20,7 +20,7 @@
 - Тексти тестів і ключі лежать у базі, не в репозиторії: він публічний.
 - Реєстрація з підтвердженням пошти. Листи йдуть через власний SMTP, заданий у Supabase (Authentication → Emails), Site URL там само має бути `https://dogadamos.com/platforma/`. Польські тексти листів: `supabase/emails/`.
 - Викладача додає власник бази: `insert into public.teachers select id from auth.users where email = '...'`.
-- `supabase/functions/notify-result`: лист учневі після публікації результату, надсилає Brevo. Секрети функції: `BREVO_API_KEY`, `MAIL_FROM`, за потреби `SITE_URL`. Без них панель працює, але листів немає.
+- `supabase/functions/notify-result`: лист учневі після публікації результату, надсилає Brevo. Секрет функції: `BREVO_API_KEY`, за потреби `MAIL_FROM` і `SITE_URL`. Без ключа панель працює, але листів немає.
 - `.github/workflows/keepalive.yml`: двічі на тиждень звертається до бази, щоб безкоштовний проєкт не заснув. GitHub вимикає розклад після 60 днів без змін у репозиторії, тоді його треба ввімкнути в Actions.
 
 ## Як опублікувати
