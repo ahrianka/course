@@ -54,7 +54,7 @@ function form(fields, submitText, onSubmit, explain) {
 }
 
 const allQuestions = section => section.tasks.flatMap(t => t.blocks.flatMap(b => {
-  if (b.t === 'gaps') return b.items || b.p.join(' ').match(/\[\[\d+\]\]/g).map(m => ({ n: +m.slice(2, -2), o: b.o }));
+  if (b.t === 'gaps') return b.items ? b.items.map(i => ({ n: i.n, o: i.o || b.o })) : b.p.join(' ').match(/\[\[\d+\]\]/g).map(m => ({ n: +m.slice(2, -2), o: b.o }));
   return (b.items || []).filter(i => i && i.n).map(i => ({ n: i.n, o: i.o || b.o }));
 }));
 

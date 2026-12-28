@@ -162,3 +162,26 @@ audio{width:min(100%,460px)}
 .chips li{display:flex;align-items:center;gap:2px;padding:2px 4px 2px 14px;border-radius:999px;background:var(--sand);font-weight:600;font-size:15px}
 .attach{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:16px;background:#fff;border:1px solid var(--line);border-radius:16px;overflow-wrap:anywhere}
 .attach img{max-width:100%;height:auto;border-radius:8px}
+
+/* Види завдань DELE B2 */
+.gaptext{min-height:150px;padding:14px 16px;line-height:2.1;white-space:pre-wrap;overflow-wrap:anywhere}
+.gaptext:empty{background:var(--sun-tint)}
+.gapchip{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:28px;margin:0 2px;padding:0 9px;border:0;border-radius:999px;background:var(--ink);color:#fff;font:600 14px/1 var(--font);vertical-align:middle;user-select:none}
+.gaptext .gapchip::before{content:attr(data-n)}
+button.gapchip{min-width:44px;height:44px;cursor:pointer}
+.models{display:grid;gap:10px}
+.model{display:grid;gap:2px;padding:12px 16px;border:1.5px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);font:400 15px/1.4 var(--font);text-align:left;cursor:pointer}
+.model:hover{border-color:var(--ink);background:var(--sun-tint)}
+.model small{font-size:14px;color:var(--soft)}
+.option.datum{grid-template-columns:minmax(0,1fr) 120px auto}
+.option.datum label{display:flex;gap:6px;align-items:center}
+.blockhead>.edit{flex:1 1 200px;width:auto}
+.reading .bars{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:center}
+.reading .bars dt{font-weight:400}
+.bars dd{display:flex;gap:10px;align-items:center}
+.bars .meter{flex:1;min-width:40px}
+.bars b{min-width:52px;text-align:right}
+@media (min-width:700px){.models{grid-template-columns:1fr 1fr}}
+
+.editbox,.group-box{grid-template-columns:minmax(0,1fr)}
+@media (max-width:600px){.editbox .editbox{padding:12px 10px}.option.datum{grid-template-columns:minmax(0,1fr) 96px auto}}

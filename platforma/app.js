@@ -8,7 +8,7 @@ const ABOUT = {
   lectura: p => [plural(p.tasks, 'zadanie', 'zadania', 'zadań'), p.total && plural(p.total, 'pytanie', 'pytania', 'pytań')].filter(Boolean).join(', '),
   auditiva: p => [plural((p.tracks || []).length, 'nagranie', 'nagrania', 'nagrań'), p.total && plural(p.total, 'pytanie', 'pytania', 'pytań')].filter(Boolean).join(', ') + '. ' + PLAYS(p),
   escrita: p => 'Tekst na ' + p.words.join('–') + ' słów' + (p.tracks && p.tracks.length ? '. Przygotuj słuchawki, bo usłyszysz nagranie. ' + PLAYS(p) : ''),
-  oral: p => 'Przygotowanie ' + clock(p.prep) + ' min, nagranie do ' + clock(p.record) + ' min. Potrzebny mikrofon'
+  oral: p => 'Przygotowanie ' + clock(p.prep) + ' min, ' + (p.record ? 'nagranie do ' + clock(p.record) + ' min' : plural(p.tasks, 'zadanie', 'zadania', 'zadań')) + '. Potrzebny mikrofon'
 };
 const CRITERIA = {
   escrita: ['Zgodność z poleceniem', 'Spójność', 'Poprawność', 'Zakres językowy'],
@@ -183,7 +183,7 @@ async function open(id, s) {
   catch (e) { show(h('section.card.narrow', h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, 'Wróć'))); return; }
   const offset = Date.parse(d.now) - Date.now(), end = Date.parse(d.deadline);
   const left = () => (end - Date.now() - offset) / 1000;
-  const S = { id, s, test: d.test, c: d.content, answers: d.answers, plays: d.plays, busy: false, stop: [] };
+  const S = { id, s, left, test: d.test, c: d.content, answers: d.answers, plays: d.plays, busy: false, stop: [] };
   let dirty = false, timer = null, closed = false, sending = null;
 
   const saved = h('span.saved', { 'aria-live': 'polite' }, 'Odpowiedzi zapisują się same');
@@ -201,6 +201,8 @@ async function open(id, s) {
     await sending;
   };
   S.set = (k, v) => { S.answers[k] = v; dirty = true; saved.textContent = 'Zapisuję…'; clearTimeout(timer); timer = setTimeout(push, 700); counts(); };
+  // Одразу пише відповіді на сервер, помилку віддає тому, хто викликав.
+  S.keep = () => rpc('save_answers', { p_attempt: id, p_section: s, p_answers: S.answers });
   S.close = async () => {
     closed = true; clearTimeout(timer); if (sending) await sending;
     await rpc('finish_section', { p_attempt: id, p_section: s, p_answers: S.answers });
@@ -237,47 +239,73 @@ async function open(id, s) {
   const ask = h('dialog.ask');
   const tabs = h('div.tabs', { role: 'group', 'aria-label': 'Zadania' });
   const panes = S.c.tasks.map((t, i) => task(S, t, i));
-  const pick = i => { panes.forEach((p, j) => { p.hidden = i !== j; }); [...tabs.children].forEach((b, j) => b.setAttribute('aria-pressed', i === j)); window.scrollTo(0, 0); };
+  // Говоріння: один запис на завдання, панель запису переходить за відкритим завданням.
+  if (s === 'oral') S.go = (i, only) => { [...tabs.children].forEach((b, j) => { b.hidden = only ? j !== i : S.c.tasks[j].cold && j > i; }); pick(i); };
+  const mic = s === 'oral' && recorder(S);
+  const pick = i => { panes.forEach((p, j) => { p.hidden = i !== j; }); [...tabs.children].forEach((b, j) => b.setAttribute('aria-pressed', i === j)); if (mic) panes[i].querySelector('.mic').append(mic.box); window.scrollTo(0, 0); };
   if (panes.length > 1) tabs.append(...S.c.tasks.map((t, i) => h('button', { type: 'button', onclick: () => pick(i) }, t.title, h('small'))));
   const counts = () => { if (panes.length > 1) S.c.tasks.forEach((t, i) => {
-    const q = allQuestions({ tasks: [t] }); tabs.children[i].lastChild.textContent = q.filter(x => S.answers[x.n]).length + '/' + q.length; }); };
+    const q = allQuestions({ tasks: [t] }), n = words((S.answers.texts || {})[i]);
+    tabs.children[i].lastChild.textContent = s === 'oral' ? '' : s === 'escrita' ? (n ? 'słów: ' + n : '') : q.filter(x => S.answers[x.n]).length + '/' + q.length; }); };
   document.body.classList.add('exam');
   underlineButton(S);
   show(h('div.exambar', h('div', h('b', { lang: 'es' }, ES[s]), saved), time), tabs, panes,
     s === 'lectura' && h('p.soft', 'Zaznacz słowa w tekście, żeby je podkreślić. Kliknij podkreślenie, żeby je usunąć.'),
     s !== 'oral' && h('div.examfoot', panes.length > 1 && h('button.btn.ghost', { onclick: () => { const i = panes.findIndex(p => !p.hidden); pick((i + 1) % panes.length); } }, 'Następne zadanie'),
       h('button.btn', { onclick: () => finish(false) }, 'Zakończ część')), ask);
-  counts(); if (panes.length > 1) pick(0); else window.scrollTo(0, 0);
+  counts(); if (mic) mic.start(); else if (panes.length > 1) pick(0); else window.scrollTo(0, 0);
   const tick = setInterval(draw, 500);
   function draw() {
     const l = left(); time.textContent = clock(l); time.classList.toggle('low', l < 180);
-    if (l <= 0 && s !== 'oral') { clearInterval(tick); finish(true); }
+    if (l <= 0 && !S.recording && !S.unsent) { clearInterval(tick); finish(true); }
   }
   draw();
 }
 
+const letters = S => S.c.tasks.map((t, i) => [t, i]).filter(([t]) => t.blocks.some(b => b.t === 'letter'));
+// Назва завдання разом із вибраним варіантом.
+const taskName = (S, i) => {
+  const t = S.c.tasks[i], b = t.blocks.find(x => x.t === 'options');
+  return (t.title || 'Tarea ' + (i + 1)) + (b && b.items.length > 1 ? ' (' + b.items[(S.answers.choice || {})[i] || 0].title + ')' : '');
+};
+function joinTexts(S) {
+  if (S.s !== 'escrita' || letters(S).length < 2) return;
+  const x = S.answers.texts || {};
+  S.set('text', letters(S).filter(([, i]) => (x[i] || '').trim()).map(([, i]) => taskName(S, i) + '\n\n' + x[i].trim()).join('\n\n\n'));
+}
 function task(S, t, i) {
   const left = [], right = [];
   t.blocks.forEach((b, j) => {
     const node = block(S, b, i);
     if (node.classList && node.classList.contains('reading')) underline(S, node, i + '-' + j);
-    (['text', 'list', 'bullets'].includes(b.t) ? left : right).push(node);
+    (['text', 'list', 'bullets', 'image', 'bars', 'options'].includes(b.t) ? left : right).push(node);
   });
   if (t.track) right.unshift(player(S, t.track));
-  if (S.s === 'oral') right.push(recorder(S));
-  return h('section.task', { lang: 'es' }, h('h2', t.title), t.intro && h('p.intro', t.intro),
+  if (S.s === 'oral') right.push(h('div.mic'));
+  return h('section.task', { lang: 'es' }, (t.title || S.c.tasks.length > 1) && h('h2', t.title), t.intro && h('p.intro', t.intro),
     h('div' + (left.length && right.length ? '.two' : ''), left.length > 0 && h('div.side', left), h('div.side', right)));
 }
 function block(S, b, i) {
   const radio = (n, v, label) => h('label.pick', h('input', { type: 'radio', name: 'q' + n, value: v, checked: S.answers[n] === v, onchange: () => S.set(n, v) }), h('b', v), label && h('span', label));
   switch (b.t) {
     case 'text': return h('article.reading', b.title && h('h3', b.title), b.p.map(x => h('p', x)));
-    case 'list': return h('div.reading', h('h3', b.title), h('dl', b.items.map(([k, v]) => [h('dt', k), h('dd', v)])));
+    case 'list': return h('div.reading', b.title && h('h3', b.title), h('dl', b.items.map(([k, v]) => [h('dt', k), h('dd', v)])));
     case 'bullets': return h('div.reading', h('ul', b.items.map(x => h('li', x))));
+    case 'image': return b.path ? attachment(b, 'Pobierz', 'Wczytuję…', 'Zdjęcie się nie wczytało. Odśwież stronę.') : [];
+    case 'bars': return h('div.reading', b.title && h('h3', b.title), h('dl.bars', b.items.filter(x => x.l || x.v).map(x => [h('dt', x.l), h('dd', h('span.meter', h('i', { style: 'width:' + Math.min(100, parseFloat(String(x.v).replace(',', '.')) || 0) + '%' })), h('b', x.v + ' %'))])));
+    case 'options': {
+      // Учень вибирає один варіант. Вибір зберігаємо, щоб викладач бачив, що саме він робив.
+      const panes = b.items.map(o => h('div.side', o.blocks.map(x => block(S, x, i))));
+      if (panes.length < 2) return panes[0];
+      const pick = k => { panes.forEach((p, j) => { p.hidden = j !== k; }); [...btns.children].forEach((x, j) => x.setAttribute('aria-pressed', j === k)); };
+      const btns = h('div.tabs', { role: 'group', 'aria-label': 'Opciones' }, b.items.map((o, k) => h('button', { type: 'button', onclick: () => { if (S.fixed === i) return; S.set('choice', { ...S.answers.choice, [i]: k }); pick(k); joinTexts(S); } }, o.title)));
+      pick((S.answers.choice || {})[i] || 0);
+      return h('div.side', btns, panes);
+    }
     case 'choice': return b.items.map(q => h('fieldset.q', q.h && h('p.qh', q.h), h('legend', q.n + '. ' + q.q), q.o.map(([v, l]) => radio(q.n, v, l))));
     case 'grid': return [b.example && h('p.example', b.example), b.items.map(q => h('fieldset.q.row', h('legend', q.n + '. ' + q.q), h('div', b.o.map(([v, l]) => radio(q.n, v, l)))))];
     case 'gaps': {
-      const opts = n => b.items ? b.items.find(q => q.n === n).o : b.o;
+      const opts = n => b.items && !b.from ? b.items.find(q => q.n === n).o : b.o;
       return h('article.reading.gaps', b.title && h('h3', b.title), b.p.map(p => h('p', p.split(/(\[\[\d+\]\])/).map(x => {
         const m = x.match(/^\[\[(\d+)\]\]$/); if (!m) return x;
         const n = +m[1];
@@ -288,9 +316,13 @@ function block(S, b, i) {
     case 'letter': {
       const [lo, hi] = S.c.words, count = h('p.count-words', { 'aria-live': 'off' });
       const upd = v => { const n = words(v); count.textContent = 'Palabras: ' + n + ' (entre ' + lo + ' y ' + hi + ')'; count.classList.toggle('ok', n >= lo && n <= hi); };
-      upd(S.answers.text);
-      return [h('label.write', 'Notas (no se evalúan)', h('textarea', { rows: 4, maxlength: 4000, value: S.answers.notes || '', oninput: ev => S.set('notes', ev.target.value) })),
-        h('label.write', 'Su texto', h('textarea', { rows: 14, maxlength: 8000, spellcheck: 'false', autocorrect: 'off', autocapitalize: 'sentences', value: S.answers.text || '', oninput: ev => { S.set('text', ev.target.value); upd(ev.target.value); } })), count];
+      // Коли текстів кілька, кожен лежить окремо, а разом вони складаються в text для перевірки й результату.
+      const many = letters(S).length > 1, get = k => many ? (S.answers[k + 's'] || {})[i] : S.answers[k];
+      const put = (k, v) => { if (!many) return S.set(k, v); S.answers[k + 's'] = { ...S.answers[k + 's'], [i]: v }; if (k === 'text') joinTexts(S); else S.set('notes', S.answers.notes); };
+      const size = many ? Math.floor(12000 / letters(S).length) : 8000;
+      upd(get('text'));
+      return [h('label.write', 'Notas (no se evalúan)', h('textarea', { rows: 4, maxlength: many ? 1500 : 4000, value: get('note' + (many ? '' : 's')) || '', oninput: ev => put('note' + (many ? '' : 's'), ev.target.value) })),
+        h('label.write', 'Su texto', h('textarea', { rows: 14, maxlength: size, spellcheck: 'false', autocorrect: 'off', autocapitalize: 'sentences', value: get('text') || '', oninput: ev => { put('text', ev.target.value); upd(ev.target.value); } })), count];
     }
   }
 }
@@ -434,49 +466,63 @@ function player(S, track) {
 }
 const testOf = S => S.test;
 
+// Кожне завдання має свій запис. Підготовка спільна, як на іспиті; завдання з cold її не має.
 function recorder(S) {
-  const box = h('div.recorder', { lang: 'pl' });
+  const box = h('div.recorder', { lang: 'pl' }), many = S.c.tasks.length > 1;
   const put = (...k) => box.replaceChildren(...k.filter(Boolean));
+  const done = () => (S.answers.recordings || []).length;
   let iv; S.stop.push(() => clearInterval(iv));
-  const count = (sec, el, done) => { const end = Date.now() + sec * 1000; clearInterval(iv); el.textContent = clock(sec); iv = setInterval(() => { const l = (end - Date.now()) / 1000; el.textContent = clock(l); if (l <= 0) { clearInterval(iv); done(); } }, 250); };
+  const count = (sec, el, end) => { const at = Date.now() + sec * 1000; clearInterval(iv); el.textContent = clock(sec); iv = setInterval(() => { const l = (at - Date.now()) / 1000; el.textContent = clock(l); if (l <= 0) { clearInterval(iv); end(); } }, 250); };
 
   function prep() {
     const t = h('b.bigtime');
-    put(h('h3', 'Przygotowanie'), t, h('p', 'Przeczytaj zadanie i zanotuj pomysły na kartce. Potem nagranie zacznie się samo.'), h('button.btn', { type: 'button', onclick: record }, 'Nagrywam już teraz'));
-    count(S.c.prep, t, record);
+    S.go(0);
+    put(h('h3', 'Przygotowanie'), t, h('p', (many ? 'Przeczytaj zadania' : 'Przeczytaj zadanie') + ' i zanotuj pomysły na kartce. Potem nagranie zacznie się samo.'), h('button.btn', { type: 'button', onclick: () => record(0) }, many ? 'Nagrywam już zadanie 1' : 'Nagrywam już teraz'));
+    count(S.c.prep, t, () => record(0));
   }
-  async function record() {
-    clearInterval(iv);
+  // Між завданнями учень сам вирішує, коли почати, але час частини йде далі.
+  function ready(i) {
+    clearInterval(iv); S.go(i, true);
+    put(h('h3', 'Zadanie ' + (i + 1) + ' z ' + S.c.tasks.length), h('p', S.c.tasks[i].cold ? 'Tego zadania się nie przygotowuje. Przeczytaj je i zacznij mówić.' : 'Poprzednie nagranie jest zapisane. Możesz mówić dalej.'), h('button.btn', { type: 'button', onclick: () => record(i) }, 'Nagrywam zadanie ' + (i + 1)));
+  }
+  async function record(i) {
+    clearInterval(iv); S.go(i, true);
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch (e) { put(h('p.notice', 'Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki i spróbuj ponownie.'), h('button.btn', { type: 'button', onclick: record }, 'Spróbuj ponownie')); return; }
+    catch (e) { put(h('p.notice', 'Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki i spróbuj ponownie.'), h('button.btn', { type: 'button', onclick: () => record(i) }, 'Spróbuj ponownie')); return; }
+    if (!box.isConnected) return stream.getTracks().forEach(x => x.stop()); // час частини вже вийшов
+    S.fixed = i;
     const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(x => MediaRecorder.isTypeSupported(x));
     const rec = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 64000 });
-    const chunks = [], began = Date.now(), t = h('b.bigtime.rec');
+    const max = Math.min(S.c.tasks[i].record || S.c.record, Math.max(15, S.left())), chunks = [], began = Date.now(), t = h('b.bigtime.rec');
     rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-    rec.onstop = () => { clearInterval(iv); stream.getTracks().forEach(x => x.stop()); S.recording = false; upload(new Blob(chunks, { type: (rec.mimeType || type).split(';')[0] }), Math.round((Date.now() - began) / 1000)); };
+    rec.onstop = () => { clearInterval(iv); stream.getTracks().forEach(x => x.stop()); S.unsent = true; S.recording = false; upload(i, new Blob(chunks, { type: (rec.mimeType || type).split(';')[0] }), Math.round((Date.now() - began) / 1000)); };
     rec.start(1000); S.recording = true;
     const stop = () => { if (rec.state !== 'inactive') rec.stop(); };
-    put(h('h3', 'Nagrywanie'), t, h('p', 'Mów najwyżej ' + clock(S.c.record) + ' min. Nagranie jest tylko jedno, jak na egzaminie.'), h('button.btn', { type: 'button', onclick: stop }, 'Kończę nagranie'));
-    count(S.c.record, t, stop);
+    put(h('h3', many ? 'Nagrywanie, zadanie ' + (i + 1) : 'Nagrywanie'), t, h('p', 'Mów najwyżej ' + clock(max) + ' min. Nagranie jest tylko jedno, jak na egzaminie.'), h('button.btn', { type: 'button', onclick: stop }, 'Kończę nagranie'));
+    count(max, t, stop);
   }
-  async function upload(blob, seconds) {
+  async function upload(i, blob, seconds) {
     S.unsent = true;
     put(h('h3', 'Wysyłam nagranie'), h('p', 'Nie zamykaj strony.'));
     const path = S.id + '/oral-' + Date.now();
     try {
-      const { error } = await sb.storage.from('recordings').upload(path, blob, { contentType: blob.type });
-      if (error) throw error;
-      S.answers = { recording: path, seconds };
+      if (done() === i) {
+        const { error } = await sb.storage.from('recordings').upload(path, blob, { contentType: blob.type });
+        if (error) throw error;
+        S.answers.recordings = [...(S.answers.recordings || []), { path, seconds, title: many || S.answers.choice ? taskName(S, i) : '' }];
+      }
+      if (i + 1 < S.c.tasks.length && S.left() > 20) {
+        await S.keep(); S.unsent = false; S.fixed = null; return ready(i + 1);
+      }
       await S.close(); S.unsent = false; home();
     } catch (e) {
       put(h('p.notice', 'Nagranie nie dotarło. Spróbuj ponownie. Jeśli to nie pomoże, pobierz plik i wyślij go lektorce.'),
-        h('button.btn', { type: 'button', onclick: () => upload(blob, seconds) }, 'Wyślij ponownie'),
+        h('button.btn', { type: 'button', onclick: () => upload(i, blob, seconds) }, 'Wyślij ponownie'),
         h('a', { href: URL.createObjectURL(blob), download: 'nagranie.' + (blob.type.includes('mp4') ? 'm4a' : 'webm') }, 'Pobierz nagranie'));
     }
   }
-  prep();
-  return box;
+  return { box, start: () => done() >= S.c.tasks.length ? S.close().then(() => home()) : done() ? ready(done()) : S.c.prep ? prep() : ready(0) };
 }
 
 // ---------- результат ----------
