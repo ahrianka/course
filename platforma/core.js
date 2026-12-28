@@ -57,3 +57,22 @@ const allQuestions = section => section.tasks.flatMap(t => t.blocks.flatMap(b =>
   if (b.t === 'gaps') return b.items || b.p.join(' ').match(/\[\[\d+\]\]/g).map(m => ({ n: +m.slice(2, -2), o: b.o }));
   return (b.items || []).filter(i => i && i.n).map(i => ({ n: i.n, o: i.o || b.o }));
 }));
+
+const isLink = u => /^https?:\/\/[^\s]+\.[^\s]+/i.test(u || '');
+// Файл матеріалу: зображення показуємо одразу, решту віддаємо кнопкою.
+function attachment(b, label, wait, fail) {
+  const box = h('div.attach'), info = h('span.soft', { role: 'status' });
+  const load = async () => {
+    const { data, error } = await sb.storage.from('files').download(b.path);
+    if (error) throw error;
+    return URL.createObjectURL(data);
+  };
+  if (/\.(jpe?g|png|webp|gif)$/i.test(b.name)) { info.textContent = wait; load().then(src => box.replaceChildren(h('img', { src, alt: b.name })), () => { info.textContent = fail; }); }
+  else box.append(h('b', b.name), h('button.btn.small.ghost', { type: 'button', onclick: async ev => {
+    const btn = ev.target; btn.disabled = true; info.textContent = wait;
+    try { const href = await load(); h('a', { href, download: b.name }).click(); info.textContent = ''; } catch (e) { info.textContent = fail; }
+    btn.disabled = false;
+  } }, label));
+  box.append(info);
+  return box;
+}

@@ -2,11 +2,13 @@
 'use strict';
 const NAMES = { lectura: 'Czytanie', auditiva: 'Słuchanie', escrita: 'Pisanie', oral: 'Mówienie' };
 const ES = { lectura: 'Comprensión de lectura', auditiva: 'Comprensión auditiva', escrita: 'Expresión e interacción escritas', oral: 'Expresión e interacción orales' };
+const plural = (n, one, few, many) => n + ' ' + (n === 1 ? one : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? few : many);
+const PLAYS = p => p.plays === 1 ? 'Każde nagranie włączysz tylko raz i nie da się go zatrzymać' : 'Każde nagranie odtworzysz najwyżej 2 razy';
 const ABOUT = {
-  lectura: '4 zadania, 22 pytania',
-  auditiva: '5 nagrań, 16 pytań. Każde nagranie odtworzysz najwyżej 2 razy',
-  escrita: 'List na 100–120 słów. Przygotuj słuchawki, bo usłyszysz wiadomość',
-  oral: '3 minuty przygotowania i około 2 minut nagrania. Potrzebny mikrofon'
+  lectura: p => [plural(p.tasks, 'zadanie', 'zadania', 'zadań'), p.total && plural(p.total, 'pytanie', 'pytania', 'pytań')].filter(Boolean).join(', '),
+  auditiva: p => [plural((p.tracks || []).length, 'nagranie', 'nagrania', 'nagrań'), p.total && plural(p.total, 'pytanie', 'pytania', 'pytań')].filter(Boolean).join(', ') + '. ' + PLAYS(p),
+  escrita: p => 'Tekst na ' + p.words.join('–') + ' słów' + (p.tracks && p.tracks.length ? '. Przygotuj słuchawki, bo usłyszysz nagranie. ' + PLAYS(p) : ''),
+  oral: p => 'Przygotowanie ' + clock(p.prep) + ' min, nagranie do ' + clock(p.record) + ' min. Potrzebny mikrofon'
 };
 const CRITERIA = {
   escrita: ['Zgodność z poleceniem', 'Spójność', 'Poprawność', 'Zakres językowy'],
@@ -27,7 +29,9 @@ const oops = e => isCode(e, 'bad_code') ? 'Ten kod nie pasuje. Sprawdź go w wia
   : 'Coś poszło nie tak. Sprawdź internet i spróbuj ponownie.';
 
 // ---------- вхід ----------
-const PAGE = location.href.split('#')[0];
+const PAGE = location.href.split(/[?#]/)[0];
+// Викладач потрапляє в панель. Адреса з ?uczen показує йому кабінет очима учня.
+const asStudent = new URLSearchParams(location.search).has('uczen');
 function auth(mode, note) {
   const signup = mode === 'signup';
   show(h('section.auth', h('h1', signup ? 'Załóż konto' : 'Zaloguj się'), note && h('p.notice', note),
@@ -81,43 +85,48 @@ function newPassword(back) {
 
 // ---------- головна ----------
 async function home(note) {
-  history.replaceState(null, '', location.pathname);
+  history.replaceState(null, '', location.pathname + (asStudent ? '?uczen' : ''));
   document.getElementById('logout').hidden = false;
   let d;
   try { d = await rpc('my_home'); }
   catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, 'Spróbuj ponownie')); }
+  if (d.is_teacher && !asStudent) return location.replace('panel.html');
   const offset = Date.parse(d.now) - Date.now();
+  const files = d.tests.filter(t => t.kind === 'material'), exams = d.tests.filter(t => t.kind !== 'material');
   show(h('h1', d.name ? 'Cześć, ' + d.name.split(' ')[0] + '!' : 'Cześć!'), typeof note === 'string' && h('p.notice', note),
     d.is_teacher && h('p', h('a', { href: 'panel.html' }, 'Перейти до панелі викладача')),
-    d.tests.length ? d.tests.map(t => testCard(t, offset)) : h('p.notice', 'Nie masz jeszcze testu. Pojawi się tutaj, gdy lektorka go przydzieli.'),
+    exams.length > 0 && files.length > 0 && h('h2', 'Zadania i testy'), exams.map(t => testCard(t, offset)),
+    files.length > 0 && [h('h2', 'Materiały'), files.map(t => testCard(t, offset))],
+    !d.tests.length && h('p.notice', 'Nie masz jeszcze zadań. Pojawią się tutaj, gdy lektorka je przydzieli.'),
     h('button.linkbtn', { onclick: () => newPassword(true) }, 'Zmień hasło'));
 }
 function testCard(t, offset) {
-  const a = t.attempt;
+  const a = t.attempt, parts = SECTIONS.filter(s => t.parts && t.parts[s]), full = !t.kind;
+  if (a && t.kind === 'material') return h('section.card', h('h2', t.title), h('button.btn', { onclick: () => material(a.id) }, 'Otwórz'));
   if (!a) return h('section.card', h('h2', t.title),
-    h('p', 'Test ma cztery części. Każda ma osobny czas, a przerwę możesz zrobić między częściami. Zegar rusza, gdy otworzysz część, i nie da się go zatrzymać.'),
-    h('p', 'Złe odpowiedzi nie odejmują punktów, więc odpowiedz na wszystko.'),
-    form([field('Kod dostępu od lektorki', { name: 'code', type: 'text', required: true, autocomplete: 'off', autocapitalize: 'characters' })], 'Otwórz test',
+    parts.length > 0 && h('p', 'Części: ' + parts.map(s => NAMES[s].toLowerCase()).join(', ') + '. Każda ma osobny czas, a przerwę możesz zrobić między częściami. Zegar rusza, gdy otworzysz część, i nie da się go zatrzymać.'),
+    parts.length > 0 && h('p', 'Złe odpowiedzi nie odejmują punktów, więc odpowiedz na wszystko.'),
+    form([field('Kod dostępu od lektorki', { name: 'code', type: 'text', required: true, autocomplete: 'off', autocapitalize: 'characters' })], 'Otwórz',
       async f => { await rpc('start_attempt', { p_test: t.id, p_code: f.get('code') }); home(); }, oops));
-  if (a.status === 'published') return h('section.card', h('h2', t.title), h('p', 'Test jest sprawdzony.'),
+  if (a.status === 'published') return h('section.card', h('h2', t.title), h('p', full ? 'Test jest sprawdzony.' : 'Sprawdzone.'),
     h('button.btn', { onclick: () => result(a.id) }, 'Zobacz wynik'));
-  if (a.status === 'submitted') return h('section.card', h('h2', t.title), h('p.state', 'Test wysłany, czeka na sprawdzenie'),
-    h('p', 'Lektorka sprawdza pisanie i mówienie. Punkty za wszystkie cztery części zobaczysz tutaj razem, gdy skończy.'));
-  const done = SECTIONS.filter(s => a.sections[s] && a.sections[s].finished).length;
-  return h('section.card', h('h2', t.title), h('p.soft', 'Ukończone części: ' + done + ' z 4'),
-    h('ol.sections', SECTIONS.map(s => {
+  if (a.status === 'submitted') return h('section.card', h('h2', t.title), h('p.state', 'Wysłane, czeka na sprawdzenie'),
+    h('p', 'Punkty zobaczysz tutaj, gdy lektorka skończy sprawdzać.'));
+  const done = parts.filter(s => a.sections[s] && a.sections[s].finished).length;
+  return h('section.card', h('h2', t.title), parts.length > 1 && h('p.soft', 'Ukończone części: ' + done + ' z ' + parts.length),
+    !parts.length && h('p.soft', 'Lektorka jeszcze to przygotowuje.'), h('ol.sections', parts.map(s => {
       const st = a.sections[s];
       const left = st && !st.finished ? (Date.parse(st.deadline) - Date.now() - offset) / 1000 : 0;
-      return h('li' + (st && st.finished ? '.done' : ''), h('div', h('b', NAMES[s]), h('span', ABOUT[s])),
+      return h('li' + (st && st.finished ? '.done' : ''), h('div', h('b', NAMES[s]), h('span', ABOUT[s](t.parts[s]))),
         st && st.finished ? h('span.state', 'Gotowe')
-          : h('button.btn.small', { onclick: () => st ? open(a.id, s) : confirmStart(a.id, s, t.minutes[s]) },
+          : h('button.btn.small', { onclick: () => st ? open(a.id, s) : confirmStart(a.id, s, t.parts[s]) },
             st ? 'Wróć (' + clock(left) + ')' : 'Zacznij, ' + t.minutes[s] + ' min'));
     })));
 }
-function confirmStart(id, s, min) {
-  show(h('section.card.narrow', h('h1', NAMES[s]), h('p', ABOUT[s] + '.'),
-    h('p', 'Masz ' + min + ' minut. Zegar rusza od razu i liczy czas także po zamknięciu strony. Odpowiedzi zapisują się same.'),
-    s !== 'lectura' && soundCheck(s === 'oral'),
+function confirmStart(id, s, part) {
+  show(h('section.card.narrow', h('h1', NAMES[s]), h('p', ABOUT[s](part) + '.'),
+    h('p', 'Czas: ' + part.minutes + ' min. Zegar rusza od razu i liczy czas także po zamknięciu strony. Odpowiedzi zapisują się same.'),
+    (s === 'oral' || (part.tracks || []).length > 0) && soundCheck(s === 'oral'),
     h('div.cta', h('button.btn', { onclick: ev => { ev.target.disabled = true; open(id, s); } }, 'Zaczynam'), h('button.btn.ghost', { onclick: () => home() }, 'Jeszcze nie'))));
 }
 // Перевірка звуку до старту годинника.
@@ -153,6 +162,18 @@ function soundCheck(mic) {
       } catch (e) { out.textContent = 'Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki.'; }
     }
   }, mic ? 'Sprawdź mikrofon' : 'Sprawdź dźwięk'), meter, out);
+}
+
+// ---------- матеріал без питань ----------
+async function material(id) {
+  let m;
+  try { m = await rpc('open_material', { p_attempt: id }); } catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, 'Wróć')); }
+  if (!m) return home();
+  show(h('button.linkbtn', { onclick: () => home() }, 'Wróć do zadań'), h('h1', m.title), m.blocks.map(b => b.t === 'text'
+    ? h('article.reading', b.title && h('h3', b.title), b.p.map(x => h('p', x)))
+    : b.t === 'link' ? isLink(b.url) && h('p.attach', h('a', { href: b.url, target: '_blank', rel: 'noopener noreferrer' }, b.title || b.url))
+    : b.path && attachment(b, 'Pobierz', 'Wczytuję…', 'Plik się nie wczytał. Spróbuj ponownie.')));
+  window.scrollTo(0, 0);
 }
 
 // ---------- частина тесту ----------
@@ -244,7 +265,7 @@ function task(S, t, i) {
   });
   if (t.track) right.unshift(player(S, t.track));
   if (S.s === 'oral') right.push(recorder(S));
-  return h('section.task', { lang: 'es' }, h('h2', t.title), h('p.intro', t.intro),
+  return h('section.task', { lang: 'es' }, h('h2', t.title), t.intro && h('p.intro', t.intro),
     h('div' + (left.length && right.length ? '.two' : ''), left.length > 0 && h('div.side', left), h('div.side', right)));
 }
 function block(S, b, i) {
@@ -257,7 +278,7 @@ function block(S, b, i) {
     case 'grid': return [b.example && h('p.example', b.example), b.items.map(q => h('fieldset.q.row', h('legend', q.n + '. ' + q.q), h('div', b.o.map(([v, l]) => radio(q.n, v, l)))))];
     case 'gaps': {
       const opts = n => b.items ? b.items.find(q => q.n === n).o : b.o;
-      return h('article.reading.gaps', h('h3', b.title), b.p.map(p => h('p', p.split(/(\[\[\d+\]\])/).map(x => {
+      return h('article.reading.gaps', b.title && h('h3', b.title), b.p.map(p => h('p', p.split(/(\[\[\d+\]\])/).map(x => {
         const m = x.match(/^\[\[(\d+)\]\]$/); if (!m) return x;
         const n = +m[1];
         return h('span.gapbox', h('sup', String(n)), h('select', { 'aria-label': 'Hueco ' + n, onchange: ev => S.set(n, ev.target.value) },
@@ -269,7 +290,7 @@ function block(S, b, i) {
       const upd = v => { const n = words(v); count.textContent = 'Palabras: ' + n + ' (entre ' + lo + ' y ' + hi + ')'; count.classList.toggle('ok', n >= lo && n <= hi); };
       upd(S.answers.text);
       return [h('label.write', 'Notas (no se evalúan)', h('textarea', { rows: 4, maxlength: 4000, value: S.answers.notes || '', oninput: ev => S.set('notes', ev.target.value) })),
-        h('label.write', 'Su carta', h('textarea', { rows: 14, maxlength: 8000, spellcheck: 'false', autocorrect: 'off', autocapitalize: 'sentences', value: S.answers.text || '', oninput: ev => { S.set('text', ev.target.value); upd(ev.target.value); } })), count];
+        h('label.write', 'Su texto', h('textarea', { rows: 14, maxlength: 8000, spellcheck: 'false', autocorrect: 'off', autocapitalize: 'sentences', value: S.answers.text || '', oninput: ev => { S.set('text', ev.target.value); upd(ev.target.value); } })), count];
     }
   }
 }
@@ -379,12 +400,13 @@ function underlineButton(S) {
   S.stop.push(() => { btn.remove(); document.removeEventListener('selectionchange', place); removeEventListener('scroll', place); });
 }
 
-// Запис слухають максимум двічі, без паузи й перемотування. Лічильник веде сервер.
+// Запис слухають раз або двічі, без паузи й перемотування. Лічильник веде сервер.
 function player(S, track) {
+  const most = S.c.plays || 2;
   let n = S.plays[track] || 0, ready = false;
   const audio = new Audio();
   const info = h('span', { lang: 'pl' }), bar = h('div.meter', h('i')), btn = h('button.btn.small', { type: 'button', lang: 'pl', disabled: true });
-  const draw = () => { btn.textContent = n ? 'Posłuchaj drugi raz' : 'Posłuchaj'; btn.disabled = !ready || n >= 2 || S.busy; info.textContent = !ready && n < 2 ? 'Wczytuję nagranie…' : n >= 2 ? 'Oba odsłuchania wykorzystane' : 'Pozostałe odsłuchania: ' + (2 - n); };
+  const draw = () => { btn.textContent = n ? 'Posłuchaj drugi raz' : 'Posłuchaj'; btn.disabled = !ready || n >= most || S.busy; info.textContent = !ready && n < most ? 'Wczytuję nagranie…' : n >= most ? (most === 1 ? 'Nagranie odtworzone' : 'Oba odsłuchania wykorzystane') : 'Pozostałe odsłuchania: ' + (most - n); };
   (S.players = S.players || []).push(draw);
   const free = () => { S.busy = false; S.players.forEach(f => f()); };
   const halt = msg => { audio.pause(); audio.currentTime = 0; free(); if (msg) info.textContent = msg; };
@@ -399,7 +421,7 @@ function player(S, track) {
     try {
       // play() має йти просто з натискання, інакше Safari його блокує; лічильник перевіряємо паралельно.
       const [, ok] = await Promise.all([audio.play(), rpc('register_play', { p_attempt: S.id, p_section: S.s, p_track: track })]);
-      n = ok ? n + 1 : 2;
+      n = ok ? n + 1 : most;
       if (!ok) halt();
     } catch (e) { halt(isRefusal(e) ? oops(e) : 'Nie udało się odtworzyć. Spróbuj ponownie.'); }
   };
@@ -435,7 +457,7 @@ function recorder(S) {
     rec.onstop = () => { clearInterval(iv); stream.getTracks().forEach(x => x.stop()); S.recording = false; upload(new Blob(chunks, { type: (rec.mimeType || type).split(';')[0] }), Math.round((Date.now() - began) / 1000)); };
     rec.start(1000); S.recording = true;
     const stop = () => { if (rec.state !== 'inactive') rec.stop(); };
-    put(h('h3', 'Nagrywanie'), t, h('p', 'Mów około 2 minut. Nagranie jest tylko jedno, jak na egzaminie.'), h('button.btn', { type: 'button', onclick: stop }, 'Kończę nagranie'));
+    put(h('h3', 'Nagrywanie'), t, h('p', 'Mów najwyżej ' + clock(S.c.record) + ' min. Nagranie jest tylko jedno, jak na egzaminie.'), h('button.btn', { type: 'button', onclick: stop }, 'Kończę nagranie'));
     count(S.c.record, t, stop);
   }
   async function upload(blob, seconds) {
@@ -462,19 +484,22 @@ async function result(id) {
   let r;
   try { r = await rpc('get_result', { p_attempt: id }); } catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, 'Wróć')); }
   if (!r) return home();
-  const x = r.scores, g1 = +(x.lectura.points + x.escrita.points).toFixed(2), g2 = +(x.auditiva.points + x.oral.points).toFixed(2);
+  const x = r.scores, parts = SECTIONS.filter(s => r.parts.includes(s)), sum = (a, b) => +(x[a].points + x[b].points).toFixed(2);
   const group = (name, v) => h('div.group', h('p', name), h('p', h('b', pts(v)), ' / 50'), h('div.meter.pass' + (v >= 30 ? '.ok' : ''), h('i', { style: 'width:' + v * 2 + '%' })), h('p.soft', v >= 30 ? 'Powyżej progu 30 punktów' : 'Do progu brakuje ' + pts(+(30 - v).toFixed(2)) + ' pkt'));
   const rubric = s => h('ul.rubric', CRITERIA[s].map((c, i) => h('li', h('span', c), h('b', x[s].rubric['c' + (i + 1)] + ' / 3'))));
-  const marks = s => h('ol.marks', Object.entries(r.marks[s]).sort((a, b) => a[0] - b[0]).map(([n, m]) =>
+  const marks = s => h('ol.marks', Object.entries(r.marks[s] || {}).sort((a, b) => a[0] - b[0]).map(([n, m]) =>
     h('li' + (m.ok ? '.ok' : '.no'), h('b', n), h('span', m.answer || 'brak'), h('span', m.ok ? 'dobrze' : 'źle'))));
-  const part = (s, ...kids) => h('section.card', h('div.part-head', h('h2', NAMES[s]), h('p', h('b', pts(x[s].points)), ' / 25')), kids);
-  show(h('button.linkbtn', { onclick: () => home() }, 'Wróć do testów'), h('h1', 'Twój wynik'), h('p.soft', r.title),
-    h('section.card.total', h('p.sum', pts(x.total), h('span', ' / 100')), h('div.groups', group('Czytanie i pisanie', g1), group('Słuchanie i mówienie', g2)),
-      h('p.soft', 'Na egzaminie DELE trzeba mieć co najmniej 30 punktów w każdej z tych dwóch grup. To krótki test, więc wynik jest orientacyjny.')),
-    part('lectura', h('p', 'Dobre odpowiedzi: ' + x.lectura.correct + ' z ' + x.lectura.total), marks('lectura')),
-    part('auditiva', h('p', 'Dobre odpowiedzi: ' + x.auditiva.correct + ' z ' + x.auditiva.total), marks('auditiva')),
-    part('escrita', rubric('escrita'), r.comments.escrita && h('blockquote.hand', r.comments.escrita), r.letter && h('details', h('summary', 'Twój list'), h('p.pre', { lang: 'es' }, r.letter))),
-    part('oral', rubric('oral'), r.comments.oral && h('blockquote.hand', r.comments.oral)));
+  const auto = s => [x[s].total > 0 ? h('p', 'Dobre odpowiedzi: ' + x[s].correct + ' z ' + x[s].total) : h('p', 'Bez pytań.'), marks(s)];
+  const body = {
+    lectura: () => auto('lectura'), auditiva: () => auto('auditiva'),
+    escrita: () => [rubric('escrita'), r.comments && r.comments.escrita && h('blockquote.hand', r.comments.escrita), r.letter && h('details', h('summary', 'Twój tekst'), h('p.pre', { lang: 'es' }, r.letter))],
+    oral: () => [rubric('oral'), r.comments && r.comments.oral && h('blockquote.hand', r.comments.oral)]
+  };
+  show(h('button.linkbtn', { onclick: () => home() }, 'Wróć do zadań'), h('h1', 'Twój wynik'), h('p.soft', r.title),
+    r.kind ? x.max > 0 && h('section.card.total', h('p.sum', Math.round(x.total / x.max * 100) + '%'))
+      : h('section.card.total', h('p.sum', pts(x.total), h('span', ' / 100')), h('div.groups', group('Czytanie i pisanie', sum('lectura', 'escrita')), group('Słuchanie i mówienie', sum('auditiva', 'oral'))),
+        h('p.soft', 'Na egzaminie DELE trzeba mieć co najmniej 30 punktów w każdej z tych dwóch grup. To krótki test, więc wynik jest orientacyjny.')),
+    parts.map(s => h('section.card', h('div.part-head', h('h2', NAMES[s]), x[s].points !== null && h('p', h('b', pts(x[s].points)), ' / 25')), body[s]())));
   window.scrollTo(0, 0);
 }
 

@@ -37,6 +37,7 @@ create table if not exists public.attempts (
   published_at timestamptz,
   unique (user_id, test_id)
 );
+alter table public.attempts add column if not exists notified_at timestamptz;
 create table if not exists public.attempt_sections (
   attempt_id uuid not null references public.attempts(id) on delete cascade,
   section text not null check (section in ('lectura','auditiva','escrita','oral')),
@@ -56,6 +57,27 @@ create table if not exists public.grades (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.groups (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.group_members (
+  group_id uuid not null references public.groups(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  primary key (group_id, user_id)
+);
+-- Що дано всій групі: хто приєднається пізніше, отримає те саме.
+create table if not exists public.group_tests (
+  group_id uuid not null references public.groups(id) on delete cascade,
+  test_id text not null references public.tests(id) on delete cascade,
+  primary key (group_id, test_id)
+);
+
+alter table public.groups enable row level security;
+alter table public.group_members enable row level security;
+alter table public.group_tests enable row level security;
+revoke all on public.groups, public.group_members, public.group_tests from anon, authenticated;
 alter table public.profiles enable row level security;
 alter table public.teachers enable row level security;
 alter table public.tests enable row level security;
@@ -97,17 +119,24 @@ language sql immutable set search_path = '' as $$
   select case when p_section = 'oral' then interval '10 minutes' else interval '45 seconds' end
 $$;
 
--- Закриває частини, час яких минув, і всю роботу, коли закрито всі чотири.
+-- Закриває частини, час яких минув, і всю роботу, коли закрито всі.
 create or replace function private.settle(p_attempt uuid) returns void
 language plpgsql security definer set search_path = '' as $$
+declare c jsonb; n int;
 begin
   update public.attempt_sections set finished_at = deadline
    where attempt_id = p_attempt and finished_at is null
      and now() > deadline + private.grace(section);
-  update public.attempts set status = 'submitted', submitted_at = now()
-   where id = p_attempt and status = 'in_progress'
+  select coalesce(t.content->'sections', '{}') into c
+    from public.attempts a join public.tests t on t.id = a.test_id where a.id = p_attempt;
+  select count(*) into n from jsonb_object_keys(c);
+  -- Без письма й говоріння перевіряти нічого, тому результат видно одразу.
+  update public.attempts set submitted_at = now(),
+     status = case when c ?| array['escrita','oral'] then 'submitted' else 'published' end,
+     published_at = case when c ?| array['escrita','oral'] then null else now() end
+   where id = p_attempt and status = 'in_progress' and n > 0
      and (select count(*) from public.attempt_sections s
-           where s.attempt_id = p_attempt and s.finished_at is not null) = 4;
+           where s.attempt_id = p_attempt and s.finished_at is not null) >= n;
 end $$;
 
 create or replace function private.require_own_attempt(p_attempt uuid) returns public.attempts
@@ -154,11 +183,20 @@ language sql immutable set search_path = '' as $$
     then round((select sum(e.value::numeric) from jsonb_each_text(p) e) / 12 * 25, 2) end
 $$;
 
+-- Чи поставлено оцінки за все, що перевіряє викладач.
+create or replace function private.is_graded(p_attempt uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (not coalesce(t.content->'sections' ? 'escrita', false) or coalesce(private.is_rubric(g.escrita), false))
+     and (not coalesce(t.content->'sections' ? 'oral', false) or coalesce(private.is_rubric(g.oral), false))
+  from public.attempts a join public.tests t on t.id = a.test_id
+  left join public.grades g on g.attempt_id = a.id where a.id = p_attempt
+$$;
+
 create or replace function private.scores(p_attempt uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
   a public.attempts; k jsonb; c jsonb; g public.grades;
-  la jsonb; aa jsonb; lt int; at int; lc int; ac int; lp numeric; ap numeric; ep numeric; op numeric;
+  la jsonb; aa jsonb; lt int; at int; lc int; ac int; lp numeric; ap numeric; ep numeric; op numeric; total numeric; top int;
 begin
   select * into a from public.attempts where id = p_attempt;
   select keys into k from public.test_secrets where test_id = a.test_id;
@@ -168,14 +206,17 @@ begin
   select answers into aa from public.attempt_sections where attempt_id = p_attempt and section = 'auditiva';
   lt := (c#>>'{sections,lectura,total}')::int;  at := (c#>>'{sections,auditiva,total}')::int;
   lc := private.correct(k->'lectura', la);      ac := private.correct(k->'auditiva', aa);
-  lp := round(lc::numeric / lt * 25, 2);        ap := round(ac::numeric / at * 25, 2);
+  lp := round(lc::numeric / nullif(lt, 0) * 25, 2);        ap := round(ac::numeric / nullif(at, 0) * 25, 2);
   ep := private.rubric_points(g.escrita);       op := private.rubric_points(g.oral);
+  select case when bool_and(v.p is not null) then sum(v.p) end, count(*) * 25 into total, top
+    from (values (lp, lt > 0), (ap, at > 0), (ep, c->'sections' ? 'escrita'), (op, c->'sections' ? 'oral')) v(p, used)
+   where v.used;
   return jsonb_build_object(
     'lectura',  jsonb_build_object('correct', lc, 'total', lt, 'points', lp),
     'auditiva', jsonb_build_object('correct', ac, 'total', at, 'points', ap),
     'escrita',  jsonb_build_object('points', ep, 'rubric', coalesce(g.escrita, '{}')),
     'oral',     jsonb_build_object('points', op, 'rubric', coalesce(g.oral, '{}')),
-    'total', lp + ap + ep + op);
+    'total', total, 'max', top);
 end $$;
 
 -- ---------- функції учня ----------
@@ -194,7 +235,9 @@ begin
     'name', (select full_name from public.profiles where id = uid),
     'tests', coalesce((
       select jsonb_agg(jsonb_build_object(
-        'id', t.id, 'title', t.title,
+        'id', t.id, 'title', t.title, 'kind', t.content->>'kind',
+        'parts', (select jsonb_object_agg(s.key, (s.value - 'tasks') || jsonb_build_object('tasks', jsonb_array_length(s.value->'tasks')))
+                    from jsonb_each(t.content->'sections') s),
         'minutes', (select jsonb_object_agg(s.key, s.value->'minutes') from jsonb_each(t.content->'sections') s),
         'attempt', case when a.id is null then null else jsonb_build_object(
           'id', a.id, 'status', a.status,
@@ -261,15 +304,17 @@ begin
   perform private.settle(p_attempt);
 end $$;
 
--- Рахує прослуховування. false означає, що обидва вже використано.
+-- Рахує прослуховування. false означає, що всі вже використано. Скільки їх, каже plays частини, інакше 2.
 create or replace function public.register_play(p_attempt uuid, p_section text, p_track text) returns boolean
 language plpgsql security definer set search_path = '' as $$
-declare s public.attempt_sections; n int;
+declare s public.attempt_sections; n int; most int;
 begin
   s := private.require_active(p_attempt, p_section);
   if p_track !~ '^[a-z0-9]{1,10}$' then raise exception 'bad_track'; end if;
   n := coalesce((s.plays->>p_track)::int, 0);
-  if n >= 2 then return false; end if;
+  select coalesce((t.content#>>array['sections', p_section, 'plays'])::int, 2) into most
+    from public.attempts a join public.tests t on t.id = a.test_id where a.id = p_attempt;
+  if n >= most then return false; end if;
   update public.attempt_sections set plays = plays || jsonb_build_object(p_track, n + 1)
    where attempt_id = p_attempt and section = p_section;
   return true;
@@ -285,6 +330,8 @@ begin
   select keys into k from public.test_secrets where test_id = a.test_id;
   return jsonb_build_object(
     'title', (select title from public.tests where id = a.test_id),
+    'kind', (select content->>'kind' from public.tests where id = a.test_id),
+    'parts', (select jsonb_agg(p) from public.tests t, jsonb_object_keys(t.content->'sections') p where t.id = a.test_id),
     'scores', private.scores(p_attempt),
     'comments', (select jsonb_build_object('escrita', escrita_comment, 'oral', oral_comment)
                    from public.grades where attempt_id = p_attempt),
@@ -307,6 +354,16 @@ begin
                     where attempt_id = p_attempt and section = 'lectura'), '[]');
 end $$;
 
+-- Матеріал для читання: тексти, посилання й файли без питань.
+create or replace function public.open_material(p_attempt uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare a public.attempts;
+begin
+  a := private.require_own_attempt(p_attempt);
+  return (select jsonb_build_object('title', title, 'blocks', content->'blocks')
+            from public.tests where id = a.test_id and content->>'kind' = 'material');
+end $$;
+
 -- ---------- функції викладача ----------
 
 create or replace function public.t_attempts() returns jsonb
@@ -318,7 +375,8 @@ begin
     perform private.settle(r.id);
   end loop;
   return coalesce((select jsonb_agg(jsonb_build_object(
-      'id', a.id, 'name', p.full_name, 'email', p.email, 'test', t.title, 'status', a.status,
+      'id', a.id, 'user', a.user_id, 'name', p.full_name, 'email', p.email, 'test', t.title, 'status', a.status,
+      'graded', private.is_graded(a.id), 'parts', (select jsonb_agg(k) from jsonb_object_keys(t.content->'sections') k),
       'started', exists (select 1 from public.attempt_sections s where s.attempt_id = a.id),
       'created_at', a.created_at, 'submitted_at', a.submitted_at,
       'done', (select count(*) from public.attempt_sections s where s.attempt_id = a.id and s.finished_at is not null),
@@ -348,14 +406,14 @@ create or replace function public.t_save_grade(p_attempt uuid, p_escrita jsonb, 
 language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_teacher();
-  if exists (select 1 from public.attempts where id = p_attempt and status = 'published')
-     and not (private.is_rubric(p_escrita) and private.is_rubric(p_oral)) then
-    raise exception 'not_graded';
-  end if;
   insert into public.grades (attempt_id, escrita, oral, escrita_comment, oral_comment)
   values (p_attempt, p_escrita, p_oral, left(p_escrita_comment, 5000), left(p_oral_comment, 5000))
   on conflict (attempt_id) do update set escrita = excluded.escrita, oral = excluded.oral,
     escrita_comment = excluded.escrita_comment, oral_comment = excluded.oral_comment, updated_at = now();
+  if exists (select 1 from public.attempts where id = p_attempt and status = 'published')
+     and not private.is_graded(p_attempt) then
+    raise exception 'not_graded';
+  end if;
   return private.scores(p_attempt);
 end $$;
 
@@ -367,9 +425,7 @@ begin
   perform private.require_teacher();
   if p_on then
     update public.attempts a set status = 'published', published_at = now()
-     where a.id = any(p_attempts) and a.status = 'submitted'
-       and exists (select 1 from public.grades g where g.attempt_id = a.id
-                    and private.is_rubric(g.escrita) and private.is_rubric(g.oral));
+     where a.id = any(p_attempts) and a.status = 'submitted' and private.is_graded(a.id);
   else
     update public.attempts set status = 'submitted', published_at = null
      where id = any(p_attempts) and status = 'published';
@@ -378,13 +434,31 @@ begin
   return n;
 end $$;
 
+-- Кому ще не надіслано лист про оцінену роботу. Викликає функція notify-result від імені викладача.
+create or replace function public.t_to_notify(p_attempts uuid[]) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_teacher();
+  return coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'email', u.email, 'name', p.full_name, 'title', t.title))
+    from public.attempts a join auth.users u on u.id = a.user_id join public.profiles p on p.id = a.user_id
+    join public.tests t on t.id = a.test_id
+    where a.id = any(p_attempts) and a.status = 'published' and a.notified_at is null), '[]');
+end $$;
+
+create or replace function public.t_notified(p_attempt uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_teacher();
+  update public.attempts set notified_at = now() where id = p_attempt and status = 'published';
+end $$;
+
 -- Дає учневі пройти частину ще раз, наприклад після збою мікрофона. Старі відповіді стирає.
 create or replace function public.t_reset_section(p_attempt uuid, p_section text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_teacher();
   delete from public.attempt_sections where attempt_id = p_attempt and section = p_section;
-  update public.attempts set status = 'in_progress', submitted_at = null, published_at = null where id = p_attempt;
+  update public.attempts set status = 'in_progress', submitted_at = null, published_at = null, notified_at = null where id = p_attempt;
 end $$;
 
 -- Закриває роботу, яку учень не доробив. Непройдені частини лишаються порожніми.
@@ -393,7 +467,8 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_teacher();
   insert into public.attempt_sections (attempt_id, section, deadline, finished_at)
-    select p_attempt, s, now(), now() from unnest(array['lectura','auditiva','escrita','oral']) s
+    select p_attempt, k, now(), now() from public.attempts a join public.tests t on t.id = a.test_id,
+      jsonb_object_keys(t.content->'sections') k where a.id = p_attempt
     on conflict (attempt_id, section) do update
       set finished_at = coalesce(public.attempt_sections.finished_at, now());
   perform private.settle(p_attempt);
@@ -428,37 +503,44 @@ begin
   update public.test_secrets set access_code = btrim(p_code), keys = p_keys where test_id = p_test;
 end $$;
 
--- Тексти, питання, ключі й код разом. Склад частин і кількість питань міняти не можна:
--- від них залежать бали вже зданих робіт.
+-- Тексти, питання, ключі й код разом. Склад частин і кількість питань у повному тесті незмінні,
+-- у конструкторі їх можна міняти, поки ніхто не почав: від них залежать бали зданих робіт.
 create or replace function public.t_save_material(p_test text, p_title text, p_code text, p_content jsonb, p_keys jsonb)
 returns void language plpgsql security definer set search_path = '' as $$
-declare old jsonb; s text;
+declare old jsonb; s text; fixed boolean; now_s jsonb := coalesce(p_content->'sections', '{}'); old_s jsonb;
 begin
   perform private.require_teacher();
   select content into old from public.tests where id = p_test for update;
   if old is null then raise exception 'test_not_found'; end if;
   if btrim(p_title) = '' then raise exception 'empty_title'; end if;
-  if length(p_content::text) > 300000 or p_content->'tracks' is distinct from old->'tracks' then
+  if length(p_content::text) > 300000 or p_content->>'kind' is distinct from old->>'kind' then
     raise exception 'bad_content';
   end if;
-  foreach s in array array['lectura','auditiva','escrita','oral'] loop
-    if p_content#>array['sections', s, 'total'] is distinct from old#>array['sections', s, 'total']
-       or coalesce(p_content#>>array['sections', s, 'minutes'], '') !~ '^[1-9][0-9]{0,2}$' then
-      raise exception 'bad_content';
+  old_s := coalesce(old->'sections', '{}');
+  fixed := old->>'kind' is null or exists (select 1 from public.attempt_sections x
+             join public.attempts a on a.id = x.attempt_id where a.test_id = p_test);
+  if fixed and p_content->'tracks' is distinct from old->'tracks' then raise exception 'locked'; end if;
+  for s in select jsonb_object_keys(old_s || now_s) loop
+    if s not in ('lectura','auditiva','escrita','oral') then raise exception 'bad_content'; end if;
+    if fixed and (not now_s ? s or not old_s ? s or now_s#>array[s, 'total'] is distinct from old_s#>array[s, 'total']) then
+      raise exception 'locked';
     end if;
+    if now_s ? s and coalesce(now_s#>>array[s, 'minutes'], '') !~ '^[1-9][0-9]{0,2}$' then raise exception 'bad_content'; end if;
   end loop;
   update public.tests set title = left(btrim(p_title), 120), content = p_content where id = p_test;
   update public.test_secrets set access_code = btrim(p_code), keys = p_keys where test_id = p_test;
 end $$;
 
--- Новий тест бере будову наявного, тексти приходять уже порожніми.
+-- kind: немає (повний тест DELE з чотирьох частин), task (конструктор), material (без питань).
 create or replace function public.t_create_test(p_title text, p_content jsonb) returns text
 language plpgsql security definer set search_path = '' as $$
 declare v text := 'test-' || left(gen_random_uuid()::text, 8);
 begin
   perform private.require_teacher();
   if btrim(p_title) = '' then raise exception 'empty_title'; end if;
-  if not coalesce(p_content->'sections' ?& array['lectura','auditiva','escrita','oral'], false)
+  if not (case p_content->>'kind' when 'task' then coalesce(jsonb_typeof(p_content->'sections') = 'object', false)
+           when 'material' then coalesce(jsonb_typeof(p_content->'blocks') = 'array', false)
+           else p_content->>'kind' is null and coalesce(p_content->'sections' ?& array['lectura','auditiva','escrita','oral'], false) end)
      or length(p_content::text) > 300000 then raise exception 'bad_content'; end if;
   insert into public.tests (id, title, content) values (v, left(btrim(p_title), 120), p_content);
   insert into public.test_secrets (test_id, access_code)
@@ -504,6 +586,67 @@ begin
   end if;
 end $$;
 
+create or replace function public.t_groups() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_teacher();
+  return coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name,
+      'members', coalesce((select jsonb_agg(m.user_id) from public.group_members m where m.group_id = g.id), '[]'),
+      'tests', coalesce((select jsonb_agg(x.test_id) from public.group_tests x where x.group_id = g.id), '[]')) order by g.created_at)
+    from public.groups g), '[]');
+end $$;
+
+create or replace function public.t_save_group(p_id uuid, p_name text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v uuid := p_id;
+begin
+  perform private.require_teacher();
+  if btrim(p_name) = '' then raise exception 'empty_title'; end if;
+  if v is null then insert into public.groups (name) values (left(btrim(p_name), 80)) returning id into v;
+  else update public.groups set name = left(btrim(p_name), 80) where id = v; end if;
+  return v;
+end $$;
+
+-- Прибирає лише групу. Учні й дані їм матеріали лишаються.
+create or replace function public.t_delete_group(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_teacher();
+  delete from public.groups where id = p_id;
+end $$;
+
+create or replace function public.t_group_member(p_group uuid, p_user uuid, p_on boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_teacher();
+  if p_on then
+    insert into public.group_members (group_id, user_id) values (p_group, p_user) on conflict do nothing;
+    insert into public.attempts (user_id, test_id) select p_user, x.test_id from public.group_tests x where x.group_id = p_group
+      on conflict (user_id, test_id) do nothing;
+  else
+    delete from public.group_members where group_id = p_group and user_id = p_user;
+  end if;
+end $$;
+
+-- Дати групі або забрати. Розпочаті роботи лишаються, як і дане через іншу групу.
+create or replace function public.t_group_test(p_group uuid, p_test text, p_on boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_teacher();
+  if p_on then
+    insert into public.group_tests (group_id, test_id) values (p_group, p_test) on conflict do nothing;
+    insert into public.attempts (user_id, test_id) select m.user_id, p_test from public.group_members m where m.group_id = p_group
+      on conflict (user_id, test_id) do nothing;
+  else
+    delete from public.group_tests where group_id = p_group and test_id = p_test;
+    delete from public.attempts a where a.test_id = p_test
+      and a.user_id in (select user_id from public.group_members where group_id = p_group)
+      and not exists (select 1 from public.attempt_sections s where s.attempt_id = a.id)
+      and not exists (select 1 from public.group_members m join public.group_tests x on x.group_id = m.group_id
+                       where m.user_id = a.user_id and x.test_id = p_test);
+  end if;
+end $$;
+
 create or replace function public.t_set_open(p_test text, p_open boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 declare m jsonb := private.missing(p_test);
@@ -520,7 +663,10 @@ end $$;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
   ('audio', 'audio', false, 52428800, array['audio/*']),
-  ('recordings', 'recordings', false, 15728640, array['audio/*'])
+  ('recordings', 'recordings', false, 15728640, array['audio/*']),
+  ('files', 'files', false, 52428800, array['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'audio/*', 'video/mp4',
+    'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'])
 on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
   allowed_mime_types = excluded.allowed_mime_types;
 
@@ -546,6 +692,19 @@ language sql stable security definer set search_path = '' as $$
       and now() <= s.deadline + private.grace('oral'))
 $$;
 
+-- Файли матеріалу бачить той, кому його дано. Шлях: <матеріал>/<файл>
+create or replace function private.can_read_file(p_name text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.attempts a
+    where a.user_id = (select auth.uid()) and a.test_id = split_part(p_name, '/', 1))
+$$;
+
+drop policy if exists dele_files_read on storage.objects;
+create policy dele_files_read on storage.objects for select to authenticated
+  using (bucket_id = 'files' and (private.is_teacher() or private.can_read_file(name)));
+drop policy if exists dele_files_insert on storage.objects;
+create policy dele_files_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'files' and private.is_teacher());
 drop policy if exists dele_audio_read on storage.objects;
 create policy dele_audio_read on storage.objects for select to authenticated
   using (bucket_id = 'audio' and (private.is_teacher() or private.can_hear(name)));
@@ -569,7 +728,7 @@ create or replace function public.ping() returns text language sql stable set se
 
 revoke all on all functions in schema private from public, anon, authenticated;
 grant usage on schema private to authenticated;
-grant execute on function private.is_teacher(), private.can_hear(text), private.can_record(text) to authenticated;
+grant execute on function private.is_teacher(), private.can_hear(text), private.can_record(text), private.can_read_file(text) to authenticated;
 
 do $$
 declare f text;
@@ -580,7 +739,9 @@ begin
     't_attempts()', 't_attempt(uuid)', 't_save_grade(uuid,jsonb,jsonb,text,text)', 't_publish(uuid[],boolean)',
     't_reset_section(uuid,text)', 't_close_attempt(uuid)', 't_tests()', 't_save_test(text,text,jsonb)',
     't_set_open(text,boolean)', 't_save_material(text,text,text,jsonb,jsonb)', 't_create_test(text,jsonb)',
-    't_hide_test(text,boolean)', 't_students()', 't_assign(text,uuid[],boolean)'] loop
+    't_hide_test(text,boolean)', 't_students()', 't_assign(text,uuid[],boolean)',
+    't_to_notify(uuid[])', 't_notified(uuid)', 'open_material(uuid)', 't_groups()', 't_save_group(uuid,text)', 't_delete_group(uuid)',
+    't_group_member(uuid,uuid,boolean)', 't_group_test(uuid,text,boolean)'] loop
     execute format('revoke all on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
