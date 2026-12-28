@@ -443,7 +443,7 @@
         'Podgląd strony. Formularz nie jest jeszcze podłączony, więc te dane nie zostały nigdzie wysłane.'));
     } else {
       box.append(el('h3', { 'class': 'level' }, 'Zgłoszenie wysłane'),
-        el('p', {}, 'Odpiszemy na adres ' + email + '.'));
+        el('p', {}, 'Odpiszemy na adres ' + email + ' w ciągu 2 dni roboczych.'));
     }
     leadForm.replaceWith(box);
     box.focus({ preventScroll: true });
