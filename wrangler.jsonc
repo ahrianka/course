@@ -3,6 +3,9 @@
   "$schema": "https://json.schemastore.org/wrangler.json",
   "name": "dogadamos",
   "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "dogadamos.com/*", "zone_name": "dogadamos.com" }],
+  "workers_dev": false,
+  "preview_urls": false,
   "assets": {
     "directory": ".",
     "not_found_handling": "404-page"
