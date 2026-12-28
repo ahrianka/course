@@ -305,7 +305,7 @@ async function tests() {
   const visible = rows.filter(t => !t.is_hidden), hidden = rows.filter(t => t.is_hidden);
   const slot = h('div');
   const make = { exam: fullExam, task: () => ({ kind: 'task', tracks: [], sections: {} }), material: () => ({ kind: 'material', blocks: [] }) };
-  const about = { task: 'Одне чи кілька завдань на вибір: будь-яка Tarea з DELE B2 або своє.', material: 'Текст, посилання, PDF, зображення чи презентація. Без питань і балів.', exam: 'Усі 13 завдань справжнього екзамену з інструкціями й часом. Лишається вписати тексти, питання й додати аудіо.' };
+  const about = { task: 'Одне чи кілька завдань на вибір: будь-яка Tarea з DELE B2 або своє.', material: 'Текст, посилання, PDF, зображення чи презентація. Без питань і балів.', exam: 'Усі 14 завдань справжнього екзамену з інструкціями й часом. Лишається вписати тексти, питання й додати аудіо.' };
   const adding = () => slot.replaceChildren(h('section.card', h('h2', 'Що додати?'),
     form([h('div.kinds', ['task', 'exam', 'material'].map((k, i) => h('label.kind', h('input', { type: 'radio', name: 'kind', value: k, checked: i === 0 }), h('span', h('b', k === 'exam' ? KINDS.full : KINDS[k]), h('small', about[k]))))),
       field('Назва, яку побачить учень', { name: 'title', type: 'text', required: true, maxlength: 120, autocomplete: 'off' })], 'Створити', async f => {
