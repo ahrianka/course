@@ -355,6 +355,10 @@ img.arch{display:block;width:100%;height:auto;object-fit:cover;background:#fff}
 .foot a{color:#fff}
 .foot nav{display:flex;flex-wrap:wrap;gap:0 22px}
 .foot nav a{display:inline-block;padding:11px 0}
+.social{display:flex;flex-wrap:wrap;gap:0 22px}
+.social a{display:inline-flex;align-items:center;gap:9px;min-height:44px;font-weight:500;text-decoration:none}
+@media (hover:hover){.social a:hover{text-decoration:underline}}
+.social svg{width:24px;height:24px}
 .foot .copy{color:#A89E97}
 .foot .todo{outline-color:var(--sun)}
 .sticky-cta{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:10px 16px calc(14px + env(safe-area-inset-bottom));background:rgba(255,255,255,.97);border-top:1px solid var(--line);transition:transform .2s}
