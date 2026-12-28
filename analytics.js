@@ -11,9 +11,9 @@
   /* Container ID from Google Tag Manager, looks like GTM-XXXXXXX */
   var GTM_ID = 'GTM-WMZVNCV3';
 
-  /* Set to true in the same change that adds a Meta or Google Ads tag to the container.
-     The box then also asks about advertising, and everyone is asked again. */
-  var ADS = false;
+  /* Also ask about advertising (Google Ads, Meta). A tag from another company must be
+     named in the text of the box first. Changing this asks everyone again. */
+  var ADS = true;
 
   var KEY = 'cookie-consent';
   var VERSION = ADS ? 2 : 1;
