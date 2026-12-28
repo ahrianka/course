@@ -92,26 +92,28 @@ async function home(note) {
   catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, 'Spróbuj ponownie')); }
   if (d.is_teacher && !asStudent) return location.replace('panel.html');
   const offset = Date.parse(d.now) - Date.now();
-  const files = d.tests.filter(t => t.kind === 'material'), exams = d.tests.filter(t => t.kind !== 'material');
+  const files = d.tests.filter(t => t.kind === 'material'), exams = d.tests.filter(t => t.kind !== 'material'), is = (t, x) => t.attempt && t.attempt.status === x;
+  const waiting = exams.filter(t => is(t, 'submitted')), ready = exams.filter(t => is(t, 'published')), todo = exams.filter(t => !waiting.includes(t) && !ready.includes(t));
   show(h('h1', d.name ? 'Cześć, ' + d.name.split(' ')[0] + '!' : 'Cześć!'), typeof note === 'string' && h('p.notice', note),
     d.is_teacher && h('p', h('a', { href: 'panel.html' }, 'Перейти до панелі викладача')),
-    exams.length > 0 && files.length > 0 && h('h2', 'Zadania i testy'), exams.map(t => testCard(t, offset)),
-    files.length > 0 && [h('h2', 'Materiały'), files.map(t => testCard(t, offset))],
+    todo.map(t => testCard(t, offset)),
+    waiting.length > 0 && h('section.rows', h('h2', 'Czeka na sprawdzenie'), waiting.map(t => testCard(t, offset))),
+    ready.length > 0 && h('section.rows', h('h2', 'Sprawdzone'), ready.map(t => testCard(t, offset))),
+    files.length > 0 && h('section.rows', h('h2', 'Materiały'), files.map(t => testCard(t, offset))),
     !d.tests.length && h('p.notice', 'Nie masz jeszcze zadań. Pojawią się tutaj, gdy lektorka je przydzieli.'),
     h('button.linkbtn', { onclick: () => newPassword(true) }, 'Zmień hasło'));
 }
 function testCard(t, offset) {
-  const a = t.attempt, parts = SECTIONS.filter(s => t.parts && t.parts[s]), full = !t.kind;
-  if (a && t.kind === 'material') return h('section.card', h('h2', t.title), h('button.btn', { onclick: () => material(a.id) }, 'Otwórz'));
+  const a = t.attempt, parts = SECTIONS.filter(s => t.parts && t.parts[s]), next = a && parts.find(s => !(a.sections[s] && a.sections[s].finished));
+  if (a && t.kind === 'material') return h('article.item', h('div.whom', h('b', t.title)), h('button.btn.small.ghost', { onclick: () => material(a.id) }, 'Otwórz'));
   if (!a) return h('section.card', h('h2', t.title),
     parts.length > 0 && h('p', 'Części: ' + parts.map(s => NAMES[s].toLowerCase()).join(', ') + '. Każda ma osobny czas, a przerwę możesz zrobić między częściami. Zegar rusza, gdy otworzysz część, i nie da się go zatrzymać.'),
     parts.length > 0 && h('p', 'Złe odpowiedzi nie odejmują punktów, więc odpowiedz na wszystko.'),
     form([field('Kod dostępu od lektorki', { name: 'code', type: 'text', required: true, autocomplete: 'off', autocapitalize: 'characters' })], 'Otwórz',
       async f => { await rpc('start_attempt', { p_test: t.id, p_code: f.get('code') }); home(); }, oops));
-  if (a.status === 'published') return h('section.card', h('h2', t.title), h('p', full ? 'Test jest sprawdzony.' : 'Sprawdzone.'),
-    h('button.btn', { onclick: () => result(a.id) }, 'Zobacz wynik'));
-  if (a.status === 'submitted') return h('section.card', h('h2', t.title), h('p.state', 'Wysłane, czeka na sprawdzenie'),
-    h('p', 'Punkty zobaczysz tutaj, gdy lektorka skończy sprawdzać.'));
+  if (a.status === 'published') return h('article.item', h('div.whom', h('b', t.title)),
+    h('button.btn.small.ghost', { onclick: () => result(a.id) }, 'Zobacz wynik'));
+  if (a.status === 'submitted') return h('article.item', h('div.whom', h('b', t.title), h('small', 'Punkty zobaczysz tutaj, gdy lektorka skończy sprawdzać.')));
   const done = parts.filter(s => a.sections[s] && a.sections[s].finished).length;
   return h('section.card', h('h2', t.title), parts.length > 1 && h('p.soft', 'Ukończone części: ' + done + ' z ' + parts.length),
     !parts.length && h('p.soft', 'Lektorka jeszcze to przygotowuje.'), h('ol.sections', parts.map(s => {
@@ -119,7 +121,7 @@ function testCard(t, offset) {
       const left = st && !st.finished ? (Date.parse(st.deadline) - Date.now() - offset) / 1000 : 0;
       return h('li' + (st && st.finished ? '.done' : ''), h('div', h('b', NAMES[s]), h('span', ABOUT[s](t.parts[s]))),
         st && st.finished ? h('span.state', 'Gotowe')
-          : h('button.btn.small', { onclick: () => st ? open(a.id, s) : confirmStart(a.id, s, t.parts[s]) },
+          : h('button.btn.small' + (st || s === next ? '' : '.ghost'), { onclick: () => st ? open(a.id, s) : confirmStart(a.id, s, t.parts[s]) },
             st ? 'Wróć (' + clock(left) + ')' : 'Zacznij, ' + t.minutes[s] + ' min'));
     })));
 }
@@ -169,7 +171,7 @@ async function material(id) {
   let m;
   try { m = await rpc('open_material', { p_attempt: id }); } catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, 'Wróć')); }
   if (!m) return home();
-  show(h('button.linkbtn', { onclick: () => home() }, 'Wróć do zadań'), h('h1', m.title), m.blocks.map(b => b.t === 'text'
+  show(h('button.back', { onclick: () => home() }, 'Wróć do zadań'), h('h1', m.title), m.blocks.map(b => b.t === 'text'
     ? h('article.reading', b.title && h('h3', b.title), b.p.map(x => h('p', x)))
     : b.t === 'link' ? isLink(b.url) && h('p.attach', h('a', { href: b.url, target: '_blank', rel: 'noopener noreferrer' }, b.title || b.url))
     : b.path && attachment(b, 'Pobierz', 'Wczytuję…', 'Plik się nie wczytał. Spróbuj ponownie.')));
@@ -541,11 +543,11 @@ async function result(id) {
     escrita: () => [rubric('escrita'), r.comments && r.comments.escrita && h('blockquote.hand', r.comments.escrita), r.letter && h('details', h('summary', 'Twój tekst'), h('p.pre', { lang: 'es' }, r.letter))],
     oral: () => [rubric('oral'), r.comments && r.comments.oral && h('blockquote.hand', r.comments.oral)]
   };
-  show(h('button.linkbtn', { onclick: () => home() }, 'Wróć do zadań'), h('h1', 'Twój wynik'), h('p.soft', r.title),
+  show(h('button.back', { onclick: () => home() }, 'Wróć do zadań'), h('h1', 'Twój wynik'), h('p.soft', r.title),
     r.kind ? x.max > 0 && h('section.card.total', h('p.sum', Math.round(x.total / x.max * 100) + '%'))
       : h('section.card.total', h('p.sum', pts(x.total), h('span', ' / 100')), h('div.groups', group('Czytanie i pisanie', sum('lectura', 'escrita')), group('Słuchanie i mówienie', sum('auditiva', 'oral'))),
         h('p.soft', 'Na egzaminie DELE trzeba mieć co najmniej 30 punktów w każdej z tych dwóch grup. To krótki test, więc wynik jest orientacyjny.')),
-    parts.map(s => h('section.card', h('div.part-head', h('h2', NAMES[s]), x[s].points !== null && h('p', h('b', pts(x[s].points)), ' / 25')), body[s]())));
+    h('div.results', parts.map(s => h('section.card', h('div.part-head', h('h2', NAMES[s]), x[s].points !== null && h('p', h('b', pts(x[s].points)), ' / 25')), body[s]()))));
   window.scrollTo(0, 0);
 }
 

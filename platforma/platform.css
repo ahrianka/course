@@ -185,3 +185,126 @@ button.gapchip{min-width:44px;height:44px;cursor:pointer}
 
 .editbox,.group-box{grid-template-columns:minmax(0,1fr)}
 @media (max-width:600px){.editbox .editbox{padding:12px 10px}.option.datum{grid-template-columns:minmax(0,1fr) 96px auto}}
+
+/* Спокійний робочий вигляд: рядки замість великих карток, одна головна дія на екрані */
+html[lang=uk]{--font:"Manrope","Segoe UI",Arial,sans-serif} /* у Poppins немає кирилиці */
+.panel .wrap{max-width:1320px}
+.pf main{gap:22px}
+.pf h1{font-size:clamp(26px,4vw,34px)}
+.pf h2{font-size:20px}
+.pf .btn{min-height:48px;padding:10px 24px;border-width:1.5px;border-radius:12px;box-shadow:none}
+.pf .btn.small{min-height:44px;padding:8px 18px;font-size:15px}
+.pf .btn:active{transform:none}
+.pf .btn.ghost{border-color:#CFC3BA}
+.pf .linkbtn,.back{color:var(--soft);font-weight:600;font-size:15px;text-decoration:none}
+.pf .linkbtn:hover,.back:hover{color:var(--red);text-decoration:underline}
+.auth .linkbtn{color:var(--ink);text-decoration:underline}
+.back{display:inline-flex;align-items:center;gap:8px;justify-self:start;min-height:44px;margin:-8px 0 -14px;padding:0;border:0;background:none;font-family:var(--font);cursor:pointer}
+.back::before{content:"";width:8px;height:8px;border:solid;border-width:0 0 2px 2px;transform:rotate(45deg)}
+.menu-link{text-decoration:none;color:var(--soft)}
+.menu-link:hover{color:var(--ink);text-decoration:underline}
+.top-side{white-space:nowrap}
+.mainnav{display:flex;gap:4px;margin-right:auto;margin-left:24px;align-self:stretch}
+.mainnav button{padding:0 14px;border:0;border-bottom:3px solid transparent;background:none;color:var(--soft);font:600 16px/1.2 var(--font);white-space:nowrap;cursor:pointer}
+.mainnav button:hover{color:var(--ink)}
+.mainnav button[aria-current=page]{color:var(--ink);border-bottom-color:var(--red)}
+.state{font-size:14px;line-height:1.5}
+.state.none{background:#F3EEE9;color:var(--soft)}
+.n{margin-left:10px;color:var(--soft);font-weight:500}
+
+.rows{display:grid;gap:4px;padding:22px 24px 10px;background:#fff;border:1px solid var(--line);border-radius:18px;min-width:0}
+.rows>h2,.rows>.part-head{padding-bottom:10px}
+.rows:not(:has(>h2,>.part-head)){padding-top:6px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 440px 132px;gap:12px 28px;align-items:center;padding:16px 0;border-top:1px solid var(--line)}
+.rows:not(:has(>h2,>.part-head)) .item:first-child{border-top:0}
+.item .btn{justify-self:end}
+.item.stuff{grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) 170px auto}
+.item:not(:has(.what)){grid-template-columns:minmax(0,1fr) auto}
+.whom,.what{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.whom b,.name{font-weight:700;font-size:16px}
+.whom small,.what small{color:var(--soft);font-size:14px}
+.name{justify-self:start;padding:0;border:0;background:none;color:var(--ink);font-family:var(--font);line-height:1.5;text-align:left;cursor:pointer}
+.name:hover{color:var(--red);text-decoration:underline}
+.does{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:flex-end}
+.points{display:flex;flex-wrap:wrap;gap:8px 0;margin:0}
+.points>div{min-width:88px}
+.points dt{font-size:13px;color:var(--soft)}
+.points dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.points.big{gap:16px 44px;padding:18px 24px;background:#fff;border:1px solid var(--line);border-radius:18px}
+.points.big dt{font-size:14px}
+.points.big dd{font-size:26px;font-weight:700;line-height:1.3}
+.points.big small{font-size:15px;font-weight:500;color:var(--soft)}
+.results{display:grid;gap:22px}
+.empty{display:grid;gap:12px;justify-items:start;padding:40px 28px;background:#fff;border:1px solid var(--line);border-radius:18px}
+
+body.exam{display:block} /* .exam на сторінці курсу це сітка */
+main>.narrow{width:100%;margin:24px auto}
+
+/* Перевірка роботи */
+.grading,.answer,.marksheet{display:grid;gap:16px;align-content:start;min-width:0}
+.criteria{grid-template-columns:minmax(0,1fr)}
+.criteria .q{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;justify-content:space-between;padding:0;border:0}
+.criteria .q legend{float:left;width:auto;padding:0;font-size:16px;line-height:1.4}
+.answer .pre{padding:18px 20px;background:var(--sand);border-radius:14px}
+
+/* Редактор */
+.editor,.parts,.teams{display:grid;gap:22px;min-width:0}
+.parts{display:flex;gap:8px}
+.parts .sub{border-style:dashed}
+.parts .lack::after{content:"";display:inline-block;width:8px;height:8px;margin-left:8px;border-radius:50%;background:var(--sun)}
+.write.title{font-size:14px;color:var(--soft)}
+.write.title input{max-width:none;padding:6px 12px;margin-left:-12px;width:calc(100% + 12px);border-color:transparent;background:transparent;font-size:clamp(22px,3vw,30px);font-weight:700;line-height:1.3}
+.write.title input:hover,.write.title input:focus{border-color:var(--soft);background:#fff}
+.setup{gap:16px}
+.setup .give{font-size:14px}
+.numbers .write input{width:150px;min-height:46px}
+
+/* Учні */
+.teams h3{font-size:15px;color:var(--soft);font-weight:600}
+.teams .card{align-content:start}
+.person-row{border-top:1px solid var(--line);padding:4px 0}
+.person-row summary{display:grid;grid-template-columns:20px minmax(0,1.2fr) minmax(0,1.4fr) 150px;gap:6px 16px;align-items:center;padding:12px 0;font-weight:400;list-style:none}
+.person-row summary::-webkit-details-marker{display:none}
+.person-row summary::before{content:"";width:8px;height:8px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(-45deg)}
+.person-row[open] summary::before{transform:rotate(45deg)}
+.person-row summary:hover b{color:var(--red)}
+.person-row>:not(summary){margin-left:36px}
+.person-row .gives{padding:12px 0 18px}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.find{max-width:320px;min-height:44px}
+.give select{border-color:#CFC3BA}
+
+@media (min-width:1000px){
+  .editor{grid-template-columns:220px minmax(0,1fr);gap:32px;align-items:start}
+  .parts{position:sticky;top:84px;display:grid;gap:2px;max-height:calc(100vh - 180px);overflow:auto}
+  .parts button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;padding:8px 14px;border:0;background:none;font-size:16px;text-align:left}
+  .parts button:hover{background:#fff}
+  .parts button.open,.parts button[aria-pressed=true]{background:#fff}
+  .parts button[aria-pressed=true]{background:var(--sun-tint)}
+  .parts .sub{min-height:40px;padding-left:30px;font-size:15px;font-weight:500}
+  .grading{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:40px}
+  .teams:has(>:nth-child(2)){grid-template-columns:1fr 1fr}
+  .results{grid-template-columns:1fr 1fr;align-items:start}
+}
+@media (max-width:1159px){
+  .item{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+  .item.stuff{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)}
+  .item>.btn{grid-column:-2/-1;grid-row:1}
+  .item .points,.item .does{grid-column:1/-1}
+  .item .does{justify-content:flex-start}
+}
+@media (max-width:699px){
+  .panel .top .wrap{flex-wrap:wrap;gap:0 16px;padding-top:6px}
+  .mainnav{order:3;width:100%;margin:0 -10px;overflow-x:auto}
+  .mainnav button{min-height:46px;padding:0 10px;font-size:15px}
+  .rows{padding:18px 16px 6px}
+  .item,.item.stuff{grid-template-columns:minmax(0,1fr)}
+  .item>.btn{grid-column:1/-1;grid-row:auto;justify-self:stretch}
+  .item:not(:has(.what)){grid-template-columns:minmax(0,1fr) auto}
+  .item:not(:has(.what))>.btn{grid-column:2;justify-self:end}
+  .person-row summary{grid-template-columns:20px minmax(0,1fr)}
+  .person-row summary>:not(.whom){grid-column:2}
+  .tags:empty{display:none}
+  .person-row>:not(summary){margin-left:0}
+  .points.big{gap:14px 28px;padding:16px}
+}
