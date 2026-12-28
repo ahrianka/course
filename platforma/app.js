@@ -510,14 +510,26 @@ async function result(id) {
   out.textContent = 'Wyloguj się';
   out.onclick = async () => { if (!leave()) return; await sb.auth.signOut(); out.hidden = true; auth('login'); };
   document.querySelector('.brand').onclick = ev => { ev.preventDefault(); if (!out.hidden && leave()) home(); };
+  // Посилання з листа веде на наш домен і несе одноразовий код, який обмінюємо на вхід.
+  let expired = arrived.has('error');
+  if (arrived.has('token_hash')) {
+    show(h('p.soft', 'Chwileczkę…'));
+    const kind = arrived.get('type');
+    const { error } = await sb.auth.verifyOtp({ token_hash: arrived.get('token_hash'), type: ['signup', 'magiclink'].includes(kind) ? 'email' : kind });
+    // Без відповіді сервера код ще чинний, тому лишаємо його в адресі для повтору.
+    if (error && !(error.status >= 400 && error.status < 500 && error.status !== 429)) return show(h('p.notice', oops(error)), h('button.btn', { onclick: () => location.reload() }, 'Spróbuj ponownie'));
+    expired = !!error;
+    history.replaceState(null, '', location.pathname);
+  }
   const { data } = await sb.auth.getSession();
-  if (arrived.has('error')) {
+  if (expired) {
     history.replaceState(null, '', location.pathname);
     return auth('login', 'Ten link wygasł albo był już użyty. Zaloguj się lub poproś o nowy.');
   }
   if (arrived.has('haslo')) { history.replaceState(null, '', location.pathname); return forgot(); }
   if (!data.session) return auth('login');
   document.getElementById('logout').hidden = false;
-  if (arrived.get('type') === 'recovery') return newPassword();
-  home(arrived.get('type') === 'signup' ? 'E-mail potwierdzony. Konto jest gotowe.' : '');
+  const type = arrived.get('type');
+  if (type === 'recovery' || type === 'invite') return newPassword();
+  home({ signup: 'E-mail potwierdzony. Konto jest gotowe.', email_change: 'Nowy e-mail potwierdzony.' }[type]);
 })();
