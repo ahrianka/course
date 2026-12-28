@@ -993,6 +993,50 @@ begin
     'any', exists (select 1 from public.attempts a where a.user_id in (select private.my_people()) and private.is_begun(a.id)));
 end $$;
 
+-- Де група помиляється. Для чого вже є здані частини: кожна група з кожним завданням, а без групи всі учні викладача разом.
+create or replace function public.t_results() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_teacher();
+  return coalesce((select jsonb_agg(to_jsonb(q) order by q.last desc) from (
+    select x.id "group", x.name, t.id test, t.title, count(*) given, count(*) filter (where a.status <> 'in_progress') done,
+           max((select max(s.finished_at) from public.attempt_sections s where s.attempt_id = a.id)) last
+      from public.attempts a join public.tests t on t.id = a.test_id
+      cross join lateral (
+        select g.id, g.name from public.group_members m join public.groups g on g.id = m.group_id
+         where m.user_id = a.user_id and (private.is_admin() or g.teacher_id = auth.uid())
+        union all select null, null where not exists (select 1 from public.teachers w where w.user_id = a.user_id)) x
+     where not t.is_hidden and coalesce(t.content->>'kind', '') <> 'material' and a.user_id in (select private.my_people())
+     group by x.id, x.name, t.id, t.title) q where q.last is not null), '[]');
+end $$;
+
+-- Відповіді групи на одне завдання. Помилки рахує сторінка: ключі й тексти питань у неї вже є.
+-- Береться чинна спроба. Частину, де учень не відповів ні на що, не рахуємо: вона не показує, чого він не знає.
+create or replace function public.t_stats(p_test text, p_group uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare r record;
+begin
+  if p_group is null then perform private.require_teacher(); else perform private.require_group(p_group); end if;
+  for r in select distinct a.id from public.attempts a join public.attempt_sections s on s.attempt_id = a.id
+            where a.test_id = p_test and a.status = 'in_progress' and s.finished_at is null and s.deadline < now()
+              and a.user_id in (select private.my_people()) loop
+    perform private.settle(r.id);
+  end loop;
+  return (select jsonb_build_object('id', t.id, 'title', t.title, 'sections', coalesce(t.content->'sections', '{}'), 'keys', k.keys,
+      'group', (select name from public.groups where id = p_group),
+      'people', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'name', p.full_name, 'email', p.email, 'status', a.status,
+          'answers', coalesce((select jsonb_object_agg(s.section, n.given) from public.attempt_sections s
+              cross join lateral (select jsonb_object_agg(e.key, e.value) given from jsonb_each(s.answers) e where e.key ~ '^[0-9]+$' and e.value <> '""') n
+             where s.attempt_id = a.id and s.section in ('lectura', 'auditiva') and s.finished_at is not null and n.given is not null), '{}'),
+          'marks', jsonb_strip_nulls(jsonb_build_object('escrita', case when private.is_rubric(g.escrita) then g.escrita end, 'oral', case when private.is_rubric(g.oral) then g.oral end)))
+          order by p.full_name, p.email)
+        from public.attempts a join public.profiles p on p.id = a.user_id left join public.grades g on g.attempt_id = a.id
+       where a.test_id = t.id and case when p_group is null
+         then a.user_id in (select private.my_people()) and not exists (select 1 from public.teachers w where w.user_id = a.user_id)
+         else a.user_id in (select user_id from public.group_members where group_id = p_group) end), '[]'))
+    from public.tests t join public.test_secrets k on k.test_id = t.id where t.id = p_test);
+end $$;
+
 create or replace function public.t_me() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -1232,7 +1276,7 @@ begin
     't_group_member(uuid,uuid,boolean)', 't_group_test(uuid,text,boolean)',
     't_me()', 't_set_teacher(uuid,boolean)', 't_set_access(uuid[],boolean)', 't_group_teacher(uuid,uuid)',
     't_storage()', 't_unused()', 't_set_plan(text)',
-    't_library()', 't_person(uuid)', 't_put_person(uuid,uuid[],uuid[],text[],text[])', 't_given(text)', 't_works(text,uuid,uuid,text,integer)', 't_put_group(uuid,text,uuid,uuid[],text[])', 't_give(text,uuid[],uuid[],uuid[],uuid[])'] loop
+    't_library()', 't_person(uuid)', 't_put_person(uuid,uuid[],uuid[],text[],text[])', 't_given(text)', 't_results()', 't_stats(text,uuid)', 't_works(text,uuid,uuid,text,integer)', 't_put_group(uuid,text,uuid,uuid[],text[])', 't_give(text,uuid[],uuid[],uuid[],uuid[])'] loop
     execute format('revoke all on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;

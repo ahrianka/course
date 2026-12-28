@@ -484,3 +484,21 @@ div.tries{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 .tries summary{cursor:pointer;min-height:28px;overflow-wrap:anywhere}
 .tries details[open] summary{margin-bottom:12px}
 .tries .rubric,.tries .hand,.tries .marks{margin:0 0 14px}
+/* Де помиляються: одна шкала для питань і критеріїв, довша смужка означає більше помилок */
+.miss{border-top:1px solid var(--line)}
+.miss summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,180px) 92px;gap:4px 16px;align-items:center;min-height:52px;padding:10px 0;cursor:pointer;list-style:none}
+.miss summary::-webkit-details-marker{display:none}
+.miss summary:hover .whom b{text-decoration:underline}
+.miss>div{display:grid;gap:10px;padding:4px 0 18px}
+.tally{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.meter.wrong{display:block;min-width:0}.meter.wrong i{background:var(--red);border-radius:0 4px 4px 0}
+.votes{list-style:none;padding:0;margin:0;display:grid;gap:4px;max-width:640px}
+.votes li{display:flex;justify-content:space-between;gap:16px;padding:8px 12px;border-radius:10px;background:var(--sand)}
+.votes li.ok{background:var(--ok-tint)}
+.votes li>span{min-width:0;overflow-wrap:anywhere}.votes small{display:block;color:var(--soft);font-size:13px}
+.names .linkbtn{padding:4px 0}
+.task-miss{padding-top:10px}
+.task-miss .part-head{padding-bottom:6px}.task-miss .part-head p b{font-size:19px}
+@media (max-width:560px){.miss summary{grid-template-columns:minmax(0,1fr) 92px}.miss .whom{grid-column:1/-1}}
+.miss small{font-weight:400}.tally small{display:block;color:var(--soft);font-size:13px}
+.solved>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 20px;padding:12px 0;border-top:1px solid var(--line)}
