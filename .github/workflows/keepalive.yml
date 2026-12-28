@@ -13,6 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          url=$(sed -n "s/^ *url: '\(.*\)',.*/\1/p" platforma/config.js)
-          key=$(sed -n "s/^ *key: '\(.*\)',.*/\1/p" platforma/config.js)
+          url=$(sed -n "s/^ *url: '\([^']*\)'.*/\1/p" platforma/config.js)
+          key=$(sed -n "s/^ *key: '\([^']*\)'.*/\1/p" platforma/config.js)
+          test -n "$url" && test -n "$key"
           curl --fail --silent --show-error --retry 3 -X POST "$url/rest/v1/rpc/ping" -H "apikey: $key" -H "Content-Type: application/json" -d '{}'
