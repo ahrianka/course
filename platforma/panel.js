@@ -117,18 +117,29 @@ function listing(key, items, o) {
   const texts = new Map(items.map(x => [x, o.find(x).toLowerCase()]));
   const body = h('div.list'), tabs = h('div.tabs.states', { role: 'group', 'aria-label': T('Розділи') });
   const again = () => { st.n = PAGE; draw(); };
+  // Сортування: { key, label, by(x), desc } на стовпець; порожні значення завжди в кінці.
+  const sorts = o.sorts || [], order = () => sorts.find(s => s.key === st.sort) || sorts[0];
+  const sortBy = (key, desc) => { st.sort = key; st.desc = desc; again(); };
+  const down = () => st.desc === undefined ? !!order().desc : st.desc;
+  const inTurn = some => { if (!sorts.length) return some; const { by } = order(), way = down() ? -1 : 1;
+    return some.map(x => [x, by(x)]).sort(([, a], [, b]) => !a || !b ? !a - !b : way * (typeof a === 'string' ? a.localeCompare(b, LANG, { numeric: true, sensitivity: 'base' }) : a - b)).map(([x]) => x); };
+  const pickSort = sorts.length > 0 && h('select', { onchange: ev => { const [k, d] = ev.target.value.split(' '); sortBy(k, d === 'desc'); } });
+  const head = () => { const now = order();
+    pickSort.replaceChildren(...sorts.flatMap(s => [!!s.desc, !s.desc].map(d => h('option', { value: s.key + (d ? ' desc' : ' asc'), selected: s === now && d === down() }, s.label + ': ' + (s.count ? d ? T('спершу більше') : T('спершу менше') : s.desc ? d ? T('спершу нові') : T('спершу давні') : d ? T('Я–А') : T('А–Я'))))));
+    return h('div.item.head' + o.cols, o.head.map(k => { const s = sorts.find(x => x.key === k); if (!s) return h('span', k); const on = s === now;
+      return h('button' + (on ? down() ? '.down' : '.up' : ''), { type: 'button', 'aria-label': s.label + ', ' + T('сортувати'), 'aria-pressed': on, onclick: () => sortBy(k, on ? !down() : !!s.desc) }, s.label); })); };
   const search = h('input.edit.find', { type: 'search', placeholder: o.hint, 'aria-label': o.hint, value: st.q, oninput: ev => { st.q = ev.target.value; again(); } });
   function draw() {
     const q = st.q.trim().toLowerCase().split(/\s+/);
     const match = items.filter(x => q.every(w => texts.get(x).includes(w)) && filters.every(f => !st.f[f.key] || f.is(x, st.f[f.key])));
     if (o.tabs) tabs.replaceChildren(...o.tabs.map(([k, name, is]) => h('button', { type: 'button', 'aria-pressed': k === st.tab, onclick: () => { st.tab = k; again(); } }, name, h('small', String(match.filter(is).length)))));
-    const some = o.tabs ? match.filter(o.tabs.find(([k]) => k === st.tab)[2]) : match;
-    body.replaceChildren(...(some.length ? some.slice(0, st.n).map(x => o.row(x)) : [h('p.nil', st.q || Object.values(st.f).some(Boolean) ? T('Нічого не знайдено. Змініть пошук або фільтр.') : T('Тут поки порожньо.'))]),
+    const some = inTurn(o.tabs ? match.filter(o.tabs.find(([k]) => k === st.tab)[2]) : match);
+    body.replaceChildren(...(sorts.length && some.length ? [head()] : []), ...(some.length ? some.slice(0, st.n).map(x => o.row(x)) : [h('p.nil', st.q || Object.values(st.f).some(Boolean) ? T('Нічого не знайдено. Змініть пошук або фільтр.') : T('Тут поки порожньо.'))]),
       ...(some.length > st.n ? [h('button.btn.small.ghost.more', { type: 'button', onclick: () => { st.n += PAGE; draw(); } }, T('Показати ще (') + (some.length - st.n) + ')')] : []));
     if (o.onDraw) o.onDraw(some, some.slice(0, st.n));
   }
-  const box = h('div.listing', o.tabs && tabs, (items.length > 7 || filters.length > 0) && h('div.toolbar', items.length > 7 && search,
-    filters.map(f => h('label.give', f.label, h('select', { onchange: ev => { st.f[f.key] = ev.target.value; again(); } }, h('option', { value: '' }, T('усі')), f.list.map(([v, l]) => h('option', { value: v, selected: st.f[f.key] === v }, l)))))), o.above, h('section.rows', body));
+  const box = h('div.listing', o.tabs && tabs, (items.length > (o.few || 7) || filters.length > 0) && h('div.toolbar', items.length > (o.few || 7) && search,
+    filters.map(f => h('label.give', f.label, h('select', { onchange: ev => { st.f[f.key] = ev.target.value; again(); } }, h('option', { value: '' }, T('усі')), f.list.map(([v, l]) => h('option', { value: v, selected: st.f[f.key] === v }, l))))), pickSort && h('label.give.sorting', T('Сортувати'), pickSort)), o.above, h('section.rows', body));
   draw(); box.redraw = draw;
   return box;
 }
@@ -998,6 +1009,8 @@ async function group(id) {
 }
 
 // ---------- люди ----------
+const shortDay = d => new Date(d).toLocaleDateString(LANG, { day: 'numeric', month: 'short', year: 'numeric' });
+const seenOn = p => !p.seen ? '' : new Date(p.seen).toDateString() === new Date().toDateString() ? T('сьогодні, ') + new Date(p.seen).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }) : shortDay(p.seen);
 const tagsOf = p => [p.is_admin ? h('span.state.none', T('адміністратор')) : p.is_teacher && h('span.state.none', T('викладач')), !p.is_teacher && !p.access && h('span.state', T('доступ закрито'))];
 async function people() {
   const late = enter('people');
@@ -1022,9 +1035,11 @@ async function people() {
   };
   const row = p => h('article.item.person',
     h('input', { type: 'checkbox', checked: chosen.has(p.id), 'aria-label': T('Вибрати') + ': ' + nameOf(p), onchange: ev => { ev.target.checked ? chosen.add(p.id) : chosen.delete(p.id); drawBar(); } }),
-    h('div.whom', h('button.name', { type: 'button', onclick: () => person(p.id) }, nameOf(p)), h('small', p.email)), h('div.tags', tagsOf(p), of.get(p.id).map(g => h('span.state.none', g.name)), p.waiting > 0 && h('span.state', T('чекає перевірки: ') + p.waiting)),
-    h('span.soft', p.given ? T('завдань: ') + p.given : p.is_teacher ? '' : T('нічого не дано')), h('button.btn.small.ghost', { type: 'button', onclick: () => person(p.id) }, T('Відкрити')));
-  const all = everyone.length > 0 && listing('people', everyone, { row, above: bar, hint: T('Знайти за ім’ям чи поштою'), find: p => nameOf(p) + ' ' + p.email, onDraw: some => { shown = some; drawBar(); },
+    h('div.whom', h('button.name', { type: 'button', onclick: () => person(p.id) }, nameOf(p)), h('small', p.email)), h('div.tags', tagsOf(p), of.get(p.id).map(g => h('span.state.none', g.name)), isStudent(p) && !of.get(p.id).length && h('span.state.none', T('без групи')), p.waiting > 0 && h('span.state', T('чекає перевірки: ') + p.waiting)),
+    h('span.soft.given', p.given ? String(p.given) : ''), h('span.soft.joined', { title: day(p.joined) }, h('i', T('Реєстрація') + ': '), shortDay(p.joined)), h('span.soft.seen', { title: day(p.seen) }, seenOn(p)), h('button.btn.small.ghost', { type: 'button', onclick: () => person(p.id) }, T('Відкрити')));
+  const all = everyone.length > 0 && listing('people', everyone, { row, above: bar, few: 1, cols: '.person', head: ['', 'name', 'group', 'given', 'joined', 'seen', ''],
+    sorts: [{ key: 'joined', label: T('Реєстрація'), by: p => Date.parse(p.joined), desc: true }, { key: 'seen', label: T('Активність'), by: p => Date.parse(p.seen) || 0, desc: true }, { key: 'name', label: T('Ім’я'), by: nameOf }, { key: 'group', label: T('Група'), by: p => of.get(p.id).map(g => g.name).join(' ') }, { key: 'given', label: T('Завдань'), by: p => p.given + 1, count: true, desc: true }],
+    hint: T('Знайти за ім’ям чи поштою'), find: p => nameOf(p) + ' ' + p.email, onDraw: some => { shown = some; drawBar(); },
     tabs: admin ? [['all', T('Усі'), () => true], ['shut', T('Чекають доступу'), p => isStudent(p) && !p.access], ['students', T('Учні'), isStudent], ['alone', T('Без групи'), p => isStudent(p) && !of.get(p.id).length], ['teachers', T('Викладачі'), p => p.is_teacher]] : null,
     filters: [{ key: 'group', label: T('Група'), list: groupList, is: (p, v) => of.get(p.id).some(g => g.id === v) }] });
   show(nav('people'), h('h1', admin ? T('Люди') : T('Учні')), all,
@@ -1060,7 +1075,7 @@ async function person(id) {
   const teach = async on => { await rpc('t_set_teacher', { p_user: id, p_on: on }); await again(on ? T('Права викладача надано') : T('Права викладача забрано')); };
   const tests = library.map(t => { const a = had.get(t.id); return { id: t.id, label: t.title, sub: KINDS[t.kind], fixed: a && a.started,
     tag: a && [a.started && h('span.state' + (a.status === 'published' ? '.published' : a.status === 'in_progress' ? '.none' : ''), STATE(a, a.kind)), a.started && h('button.linkbtn', { type: 'button', onclick: guard(() => work(a.id)) }, T('Відкрити роботу'))] }; });
-  show(nav('people'), back(admin ? T('Усі люди') : T('Усі учні'), people), h('div.who-head', h('div.tags', h('h1', nameOf(p)), tagsOf(p)), p.name && h('p.soft', p.email)),
+  show(nav('people'), back(admin ? T('Усі люди') : T('Усі учні'), people), h('div.who-head', h('div.tags', h('h1', nameOf(p)), tagsOf(p)), h('p.soft', [p.name && p.email, T('реєстрація ') + shortDay(p.joined), p.seen && T('остання активність ') + seenOn(p)].filter(Boolean).join(' · '))),
     admin && !p.is_teacher && !p.access && h('section.card.open', h('div', h('h2', T('Доступ ще закрито')), h('p.soft', T('Людина бачить лише повідомлення, що кабінет ще не відкрито.'))), act(T('Відкрити доступ'), () => allow(true))),
     h('div.halves',
       inGroups ? h('section.card', h('h2', T('Групи')), admin && h('p.soft', T('У новій групі людина одразу отримає все, що дано групі.')),

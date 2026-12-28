@@ -380,7 +380,8 @@ html{overflow-y:scroll}
 .room{margin:-10px 0 0}
 .space .points{display:flex;flex-wrap:wrap;gap:12px 36px}.space .points dt{white-space:nowrap}
 /* Люди: рядок списку й сторінка людини */
-.item.person,.item.person:not(:has(.what)){grid-template-columns:20px minmax(0,1.2fr) minmax(0,1.5fr) 120px auto;gap:12px 20px}
+.item.person,.item.person:not(:has(.what)){grid-template-columns:20px minmax(0,1.25fr) minmax(0,1.3fr) 84px 124px 130px 104px;gap:12px 20px}
+.item.person>.soft{font-size:14px}.item.person i{display:none;font-style:normal}
 .item.person>input{width:20px;height:20px;margin:0;accent-color:var(--red);cursor:pointer}
 .bulk:has(>b){min-height:64px}.bulk>*{order:1}.bulk .give select{width:230px}.bulk>b,.bulk:has(>b)>.linkbtn{order:0}
 .card.open{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;justify-content:space-between;background:var(--sun-tint);border-color:#F0DFA0}
@@ -390,10 +391,11 @@ html{overflow-y:scroll}
 .pf .btn:focus-visible,.pf .edit:focus-visible,.pf select:focus-visible,.pf input:focus-visible{border-radius:12px}
 .pf input[type=checkbox]:focus-visible,.pf input[type=radio]:focus-visible{border-radius:4px}
 .pf .edit:focus-visible,.pf .write input:focus-visible,.pf .lead-form input:focus-visible{outline-offset:0}
-@media (max-width:1159px){.item.person,.item.person:not(:has(.what)){grid-template-columns:20px minmax(0,1fr) minmax(0,1fr) auto}.item.person>.soft{display:none}.item.person>.btn{grid-column:auto;grid-row:auto}}
+@media (max-width:1159px){.item.person,.item.person:not(:has(.what)){grid-template-columns:20px minmax(0,1.2fr) minmax(0,1fr) 124px 104px}.item.person>.given,.item.person>.seen,.item.head>:nth-child(4),.item.head>:nth-child(6){display:none}.item.person>.btn{grid-column:auto;grid-row:auto}}
 @media (max-width:699px){
   .item.person,.item.person:not(:has(.what)){grid-template-columns:20px minmax(0,1fr) auto;gap:6px 14px}
-  .item.person>.tags{grid-column:2/-1;grid-row:2}
+  .item.person>.tags{grid-column:2/-1;grid-row:2}.item.person>.joined{grid-column:2/-1;grid-row:3}.item.person i{display:inline}
+  .item.head.person{display:none}.sorting{display:flex}
 }
 .who-head .tags{gap:8px 14px;align-items:center}.who-head p{margin:4px 0 0}
 @media (max-width:699px){
@@ -433,3 +435,18 @@ a.back{text-decoration:none}
 a.btn{text-decoration:none}
 .part-head>.title{flex:1 1 320px}
 @media (max-width:699px){.viewing .btn.ghost,.viewing p span{display:none}.viewing .wrap{flex-wrap:nowrap;padding-top:6px;padding-bottom:6px}.viewing .cta{flex:none;width:auto}.viewing .cta .btn{width:auto;flex:none}}
+/* Заголовки стовпців, за якими сортуємо; на телефоні замість них список «Сортувати» */
+.item.head{padding-top:4px;padding-bottom:10px}
+.item.head button{display:inline-flex;gap:6px;align-items:center;justify-self:start;min-height:36px;padding:0;border:0;background:none;color:var(--soft);font:600 13px/1.2 var(--font);cursor:pointer}
+.item.head button:hover,.item.head button[aria-pressed=true]{color:var(--ink)}
+.item.head button::after{content:"";width:6px;height:6px;border:solid;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);opacity:0}
+.item.head button:hover::after{opacity:.4}
+.item.head button.down::after{opacity:1}.item.head button.up::after{opacity:1;transform:translateY(2px) rotate(225deg)}
+@media (min-width:700px){.sorting{display:none}}
+.item.person>.joined{display:block}
+@media (max-width:1159px){.panel .mainnav{margin-left:8px;gap:0}.panel .mainnav button{padding:0 8px;font-size:15px}.panel .top-side{gap:14px}}
+@media (max-width:699px){.panel .mainnav{margin-left:-3px}.panel .mainnav button{padding:0 3px;font-size:14px}}
+@media (max-width:959px){.panel .menu-link:not(.me){display:none}}
+@media (max-width:899px){.panel .top .wrap{flex-wrap:wrap;gap:0 16px;padding-top:6px}.panel .mainnav{order:3;width:100%;margin:0 -8px}.panel .mainnav button{min-height:46px}}
+@media (max-width:699px){.panel .mainnav{margin:0 -3px}}
+@media (max-width:699px){.item.head+.item{border-top:0}}

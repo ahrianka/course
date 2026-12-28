@@ -806,8 +806,11 @@ begin
   perform private.require_teacher();
   return coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.full_name, 'email', p.email,
       'is_teacher', x.user_id is not null, 'is_admin', coalesce(x.is_admin, false), 'access', p.access,
-      'given', coalesce(n.given, 0), 'waiting', coalesce(n.waiting, 0)) order by p.created_at desc)
+      'given', coalesce(n.given, 0), 'waiting', coalesce(n.waiting, 0), 'joined', p.created_at,
+      -- Вхід лишається чинним тижнями, тому активність видно ще й з того, коли браузер востаннє його поновив.
+      'seen', greatest(u.last_sign_in_at, e.at)) order by p.created_at desc)
     from public.profiles p join auth.users u on u.id = p.id left join public.teachers x on x.user_id = p.id
+    left join (select user_id, max(refreshed_at) at time zone 'utc' at from auth.sessions group by 1) e on e.user_id = p.id
     left join (select a.user_id, count(*) given, count(*) filter (where a.status = 'submitted') waiting
                  from public.attempts a join public.tests t on t.id = a.test_id where not t.is_hidden group by 1) n on n.user_id = p.id
     where u.email_confirmed_at is not null and p.id in (select private.my_people())), '[]');
