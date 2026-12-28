@@ -73,6 +73,7 @@ async function profile() {
             return T('Hasło zmienione. Na innych urządzeniach trzeba zalogować się ponownie.');
           }),
           form([], T('Wyloguj inne urządzenia'), async () => { must(await sb.auth.signOut({ scope: 'others' })); others.textContent = T('Inne urządzenia są wylogowane.'); }, oops), others),
+        d.is_teacher && h('section.card', h('h2', T('Widok ucznia')), h('p.soft', T('Zobacz każde zadanie tak, jak widzi je uczeń. Nic się nie zapisuje.')), h('p', h('a.btn.small.ghost', { href: './?uczen' }, T('Otwórz widok ucznia')))),
         installCard(), cookieButton())));
   app.querySelectorAll('.stack form:not(:has(label)) .btn').forEach(b => b.classList.add('ghost', 'small'));
 }

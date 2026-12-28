@@ -50,10 +50,11 @@ onLang.where = () => opened0;
 // Логотип веде на головний екран людини: гостя на сайт курсу, учня до його завдань, викладача в панель.
 const brandTo = href => { document.querySelector('.brand').href = href; };
 function auth(mode, note) {
+  trail.step('auth', mode); paused = '';
   opened0 = mode; brandTo('../'); statsReady();
   const signup = mode === 'signup';
   show(h('section.auth', h('h1', signup ? T('Załóż konto') : T('Zaloguj się')), note && h('p.notice', note),
-    h('p.soft', signup ? T('Konto jest potrzebne, żeby zapisać Twoje odpowiedzi i pokazać wynik.') : T('Tu rozwiązujesz test i sprawdzasz wynik.')),
+    h('p.soft', signup ? T('Konto jest potrzebne, żeby zapisać Twoje odpowiedzi i pokazać wynik.') : T('Wspólne logowanie dla uczniów i lektorów.')),
     form([
       signup && field(T('Imię i nazwisko'), { name: 'name', type: 'text', required: true, maxlength: 120, autocomplete: 'name' }),
       field(T('E-mail'), { name: 'email', type: 'email', required: true, autocomplete: 'email' }),
@@ -69,6 +70,7 @@ function auth(mode, note) {
       const failed = error || (signup && data.user && data.user.identities && !data.user.identities.length && new Error('already registered'));
       if (failed) { stats(signup ? 'sign_up_error' : 'login_error', { error: why(failed) }); throw failed; }
       if (signup) stats('sign_up'); else arrival = 'login';
+      keepLang();
       if (!data.session) return confirmEmail(email, T('Wysłaliśmy wiadomość na ') + email + '.');
       home();
     }, oops),
@@ -86,6 +88,7 @@ function confirmEmail(email, text) {
     h('button.linkbtn', { type: 'button', onclick: () => auth('login') }, T('Wróć do logowania'))));
 }
 function forgot(note) {
+  trail.step('auth', 'forgot');
   opened0 = 'forgot';
   show(h('section.auth', h('h1', T('Nie pamiętam hasła')), note && h('p.notice', note), h('p.soft', T('Podaj e-mail z konta. Wyślemy link do ustawienia nowego hasła.')),
     form([field(T('E-mail'), { name: 'email', type: 'email', required: true, autocomplete: 'email' })], T('Wyślij link'), async f => {
@@ -157,9 +160,12 @@ async function keepAwake(on) {
 document.addEventListener('visibilitychange', () => { if (document.body.classList.contains('exam')) keepAwake(true); });
 
 // ---------- головна ----------
-async function home(note) {
+let paused = ''; // що сказати на головній після виходу з частини
+async function home(note, again) {
   opened0 = '';
-  history.replaceState(null, '', location.pathname + (asStudent ? location.search : ''));
+  trail.step('home');
+  if (paused) { note = note || paused; paused = ''; }
+  if (location.hash || location.search && !asStudent) history.replaceState(history.state, '', location.pathname + (asStudent ? location.search : ''));
   signedIn(true);
   let d;
   try { d = await rpc('my_home'); }
@@ -179,9 +185,19 @@ async function home(note) {
     waiting.length > 0 && h('section.rows', h('h2', T('Czeka na sprawdzenie')), waiting.map(t => testCard(t, offset))),
     ready.length > 0 && h('section.rows', h('h2', T('Sprawdzone')), ready.map(t => testCard(t, offset))),
     files.length > 0 && h('section.rows', h('h2', T('Materiały')), files.map(t => testCard(t, offset))),
-    !d.access && h('div.empty', h('h2', T('Konto jest gotowe')), h('p', T('Dostęp do zadań otworzymy po potwierdzeniu miejsca na kursie. Gdy to zrobimy, zadania pojawią się na tej stronie.')), h('button.btn.small.ghost', { onclick: () => home() }, T('Sprawdź ponownie'))),
+    !d.access && noAccess(d, again),
     d.access && !d.tests.length && h('p.notice', T('Nie masz jeszcze zadań. Pojawią się tutaj, gdy lektorka je przydzieli.')),
     !rehearsing && installCard(true));
+}
+// Доступ відкриває школа. Хто вже вчився, бачить інший текст, ніж новий учень.
+function noAccess(d, again) {
+  const mail = 'kurs@dogadamos.com', at = new Date(d.now).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' });
+  return h('div.empty', h('h2', d.returning ? T('Dostęp do zadań jest zamknięty') : T('Konto jest gotowe')),
+    h('p', d.returning ? T('Twoje prace i wyniki są zapisane. Zobaczysz je znowu, gdy szkoła otworzy dostęp.') : T('Teraz szkoła musi otworzyć Ci dostęp do zadań. Robimy to po potwierdzeniu miejsca na kursie.')),
+    d.returning !== undefined && h('p', T('Gdy dostęp będzie otwarty, wyślemy Ci e-mail.')),
+    h('p', T('Masz pytanie albo to trwa za długo? Napisz: '), h('a', { href: 'mailto:' + mail }, mail)),
+    h('p.soft', { role: 'status' }, again && T('Sprawdzone o ') + at + T('. Dostęp jest jeszcze zamknięty.')),
+    h('button.btn.small.ghost', { onclick: ev => { ev.target.disabled = true; home(undefined, true); } }, T('Sprawdź ponownie')));
 }
 function testCard(t, offset) {
   const a = t.attempt, parts = SECTIONS.filter(s => t.parts && t.parts[s]), next = a && parts.find(s => !(a.sections[s] && a.sections[s].finished));
@@ -201,13 +217,16 @@ function testCard(t, offset) {
       const left = st && !st.finished ? (Date.parse(st.deadline) - Date.now() - offset) / 1000 : 0;
       return h('li' + (st && st.finished ? '.done' : ''), h('div', h('b', NAMES[s]), h('span', ABOUT[s](t.parts[s]))),
         st && st.finished ? h('span.state', T('Gotowe'))
-          : h('button.btn.small' + (st || s === next ? '' : '.ghost'), { onclick: () => st ? open(a.id, s) : confirmStart(a.id, s, t.parts[s]) },
+          : h('button.btn.small' + (st || s === next ? '' : '.ghost'), { onclick: () => st ? open(a.id, s) : confirmStart(a.id, s, t.parts[s], !t.kind) },
             st ? T('Wróć (') + clock(left) + ')' : T('Zacznij, ') + t.minutes[s] + T(' min')));
     })));
 }
-function confirmStart(id, s, part) {
+function confirmStart(id, s, part, full) {
+  trail.step('confirm', id, s, part, full);
   show(h('section.card.narrow', h('h1', NAMES[s]), h('p', ABOUT[s](part) + '.'),
     h('p', T('Czas: ') + part.minutes + T(' min. Zegar rusza od razu i liczy czas także po zamknięciu strony. Odpowiedzi zapisują się same.')),
+    s === 'oral' && h('p', T('Każde zadanie nagrywasz tylko raz, jak na egzaminie. Nagrania nie można powtórzyć.'), full && ' ' + T('Rozmowy z egzaminatorem tutaj nie nagrywasz, lektorka przeprowadzi ją osobno.')),
+    (part.tracks || []).length > 0 && h('p', T('Odsłuchanie liczy się od razu po naciśnięciu „Posłuchaj”, także gdy je przerwiesz lub zamkniesz stronę.')),
     (s === 'oral' || (part.tracks || []).length > 0) && soundCheck(s === 'oral'),
     h('div.cta', h('button.btn', { onclick: ev => { ev.target.disabled = true; open(id, s, true); } }, T('Zaczynam')), h('button.btn.ghost', { onclick: () => home() }, T('Jeszcze nie')))));
 }
@@ -280,6 +299,7 @@ function soundCheck(mic) {
 
 // ---------- матеріал без питань ----------
 async function material(id) {
+  trail.step('material', id);
   let m;
   try { m = await rpc('open_material', { p_attempt: id }); } catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Wróć'))); }
   if (!m) return home();
@@ -293,6 +313,7 @@ async function material(id) {
 
 // ---------- частина тесту ----------
 async function open(id, s, fresh) {
+  trail.step('part', id + '/' + s);
   let d;
   try { d = await rpc('start_section', { p_attempt: id, p_section: s }); }
   catch (e) { show(h('section.card.narrow', h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Wróć')))); return; }
@@ -331,15 +352,29 @@ async function open(id, s, fresh) {
     cleanup();
   };
   const cleanup = () => { closed = true; clearInterval(tick); clearTimeout(timer); S.stop.forEach(f => f()); leave = () => true; window.onbeforeunload = null; document.body.classList.remove('exam'); keepAwake(false); };
-  leave = () => { if (S.recording) return false; push(); cleanup(); return true; };
+  leave = () => {
+    if (S.recording) { toast(T('Najpierw zakończ nagranie.')); return false; }
+    push(); cleanup(); if (ask.open) ask.close();
+    paused = T('Część nie jest zakończona i jej zegar nadal idzie. Możesz do niej wrócić.'); return true;
+  };
   window.onbeforeunload = () => (dirty || S.recording || S.unsent) ? '' : undefined;
 
+  // Про що легко забути перед завершенням: довжина текстів і невислухані записи.
+  const gaps = () => {
+    const out = [], quiet = (S.c.tracks || []).filter(t => !S.plays[t]).length;
+    if (s === 'escrita') {
+      const [lo, hi] = S.c.words, texts = letters(S).length > 1 ? letters(S).map(([, i]) => (S.answers.texts || {})[i]) : [S.answers.text];
+      texts.map(words).forEach((n, i) => { if (n < lo || n > hi) out.push((texts.length > 1 ? T('Tekst ') + (i + 1) : T('Twój tekst')) + T(', słów: ') + n + T('. Potrzeba ') + lo + '–' + hi + '.'); });
+    }
+    if (quiet) out.push(T('Nagrania, których jeszcze nie słuchasz: ') + quiet + '.');
+    return out;
+  };
   async function finish(auto) {
     if (closed) return;
     if (!auto) {
       const qs = S.c.total ? S.c.total - allQuestions(S.c).filter(q => S.answers[q.n]).length : 0;
       if (!ask.open) {
-        ask.replaceChildren(h('p', qs ? T('Pytania bez odpowiedzi: ') + qs + T('. Po zakończeniu nie wrócisz do tej części.') : T('Po zakończeniu nie wrócisz do tej części.')),
+        ask.replaceChildren(...gaps().map(x => h('p.notice', x)), h('p', qs ? T('Pytania bez odpowiedzi: ') + qs + T('. Po zakończeniu nie wrócisz do tej części.') : T('Po zakończeniu nie wrócisz do tej części.')),
           h('div.cta', h('button.btn', { onclick: () => { ask.close(); send(); } }, T('Zakończ część')), h('button.btn.ghost', { onclick: () => ask.close() }, T('Wracam do zadań'))));
         ask.showModal();
       }
@@ -561,7 +596,7 @@ function player(S, track) {
   let n = S.plays[track] || 0, ready = false;
   const audio = new Audio();
   const info = h('span', { lang: LANG }), bar = h('div.meter', h('i')), btn = h('button.btn.small', { type: 'button', lang: LANG, disabled: true });
-  const draw = () => { btn.textContent = n ? T('Posłuchaj drugi raz') : T('Posłuchaj'); btn.disabled = !ready || n >= most || S.busy; info.textContent = !ready && n < most ? T('Wczytuję nagranie…') : n >= most ? (most === 1 ? T('Nagranie odtworzone') : T('Oba odsłuchania wykorzystane')) : T('Pozostałe odsłuchania: ') + (most - n); };
+  const draw = () => { btn.textContent = n ? T('Posłuchaj drugi raz') : T('Posłuchaj'); btn.disabled = !ready || n >= most || S.busy; info.textContent = !ready && n < most ? T('Wczytuję nagranie…') : n >= most ? (most === 1 ? T('Nagranie odtworzone') : T('Oba odsłuchania wykorzystane')) : T('Pozostałe odsłuchania: ') + (most - n) + T('. Przerwane też się liczy'); };
   (S.players = S.players || []).push(draw);
   const free = () => { S.busy = false; S.players.forEach(f => f()); };
   const halt = msg => { audio.pause(); audio.currentTime = 0; free(); if (msg) info.textContent = msg; };
@@ -576,7 +611,7 @@ function player(S, track) {
     try {
       // play() має йти просто з натискання, інакше Safari його блокує; лічильник перевіряємо паралельно.
       const [, ok] = await Promise.all([audio.play(), rpc('register_play', { p_attempt: S.id, p_section: S.s, p_track: track })]);
-      n = ok ? n + 1 : most;
+      n = ok ? n + 1 : most; S.plays[track] = n;
       if (!ok) halt();
     } catch (e) { halt(isRefusal(e) ? oops(e) : T('Nie udało się odtworzyć. Spróbuj ponownie.')); }
   };
@@ -652,6 +687,7 @@ function recorder(S) {
 
 // ---------- результат ----------
 async function result(id) {
+  trail.step('result', id);
   let r;
   try { r = await rpc('get_result', { p_attempt: id }); } catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Wróć'))); }
   if (!r) return home();
@@ -676,8 +712,12 @@ async function result(id) {
 }
 
 // ---------- старт ----------
+trail.routes = { start: () => home(), home: () => home(), auth: mode => sb.auth.getSession().then(({ data }) => data.session ? home() : mode === 'forgot' ? forgot() : auth(mode || 'login')),
+  confirm: () => home(), part: () => home(), material, result };
+trail.passing = ['start', 'confirm', 'auth']; trail.can = () => leave();
 (async () => {
   if (!sb) return show(h('section.auth', h('h1', T('Platforma testów')), h('p.notice', T('Jeszcze przygotowujemy tę stronę. Zajrzyj tu wkrótce.'))));
+  trail.start('home'); trail.put('replaceState', { ...trail.now, name: 'start', args: [] });
   const out = document.getElementById('logout');
   out.textContent = T('Wyloguj się');
   out.onclick = async () => { if (!leave()) return; await sb.auth.signOut({ scope: 'local' }); signedIn(false); auth('login'); };
@@ -695,14 +735,14 @@ async function result(id) {
     // Без відповіді сервера код ще чинний, тому лишаємо його в адресі для повтору.
     if (error && !(error.status >= 400 && error.status < 500 && error.status !== 429)) return show(h('p.notice', oops(error)), h('button.btn', { onclick: () => location.reload() }, T('Spróbuj ponownie')));
     expired = !!error;
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(history.state, '', location.pathname);
   }
   const { data } = await sb.auth.getSession();
   if (expired) {
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(history.state, '', location.pathname);
     return auth('login', T('Ten link wygasł albo był już użyty. Zaloguj się lub poproś o nowy.'));
   }
-  if (arrived.has('haslo')) { history.replaceState(null, '', location.pathname); return forgot(); }
+  if (arrived.has('haslo')) { history.replaceState(history.state, '', location.pathname); return forgot(); }
   if (!data.session && arrived.get('type') === 'email_change') return auth('login', T('Potwierdzenie przyjęte. Zaloguj się.'));
   if (!data.session) return cameBack === 'forgot' ? forgot() : auth(cameBack === 'signup' ? 'signup' : 'login');
   signedIn(true);

@@ -43,6 +43,49 @@ function show(...kids) { app.replaceChildren(...kids.flat(9).filter(Boolean)); }
 // Що видно в шапці лише після входу.
 function signedIn(on) { document.body.classList.toggle('in', on); for (const id of ['logout', 'me']) document.getElementById(id).hidden = !on; }
 
+// Коротке повідомлення внизу екрана. undo: [назва, дія], якщо зроблене можна одразу скасувати.
+function toast(msg, undo) {
+  document.querySelectorAll('.toast').forEach(x => x.remove());
+  const n = h('div.toast', { role: 'status' }, msg, undo && h('button', { type: 'button', onclick: () => { n.remove(); undo[1](); } }, undo[0]));
+  document.body.append(n); setTimeout(() => n.remove(), undo ? 9000 : 4500);
+}
+
+// Кожен екран лишає крок в історії браузера, тому «Назад» веде на попередній екран, а не з платформи.
+// routes: { назва: функція екрана }, passing: екрани, яких в історії не лишаємо (форми, підтвердження), can: чи можна піти.
+const trail = {
+  routes: {}, passing: [], can: () => true, now: null, turning: false, returning: false, queue: [],
+  key: (name, args) => name + ':' + (args && args[0] || ''),
+  put(way, state) { this.now = state; try { history[way](state, ''); } catch (e) { /* браузер обмежив історію: екран усе одно відкриється */ } },
+  start(root) {
+    this.root = root; history.scrollRestoration = 'manual';
+    const s = history.state;
+    this.put('replaceState', s && this.routes[s.name] ? s : { i: 0, name: root, args: [] });
+    addEventListener('popstate', ev => this.pop(ev.state && this.routes[ev.state.name] ? ev.state : { i: this.now.i - 1, name: root, args: [] }));
+  },
+  step(name, ...args) {
+    if (this.turning) return;
+    if (this.returning) { this.queue.push(() => this.step(name, ...args)); return; }
+    const was = this.now, key = this.key(name, args);
+    if (key === this.key(was.name, was.args)) return this.put('replaceState', { ...was, args });
+    // Повернення на попередній екран кнопкою на сторінці не має подвоювати його в історії.
+    if (was.prev === key) return this.back(-1);
+    if (this.passing.includes(this.key(was.name, was.args)) || this.passing.includes(was.name) && was.name !== name) return this.put('replaceState', { ...was, name, args });
+    this.put('replaceState', { ...was, y: scrollY });
+    this.put('pushState', { i: was.i + 1, name, args, prev: this.key(was.name, was.args) });
+  },
+  // Тихий крок історією: екран уже намальовано. Якщо браузер промовчить, далі працюємо як завжди.
+  back(n) { this.returning = true; clearTimeout(this.wait); this.wait = setTimeout(() => { this.returning = false; this.queue.splice(0).forEach(f => f()); }, 700); history.go(n); },
+  pop(s) {
+    if (this.returning) { clearTimeout(this.wait); this.returning = false; this.now = s; this.queue.splice(0).forEach(f => f()); return; }
+    if (!this.can()) { if (s.i !== this.now.i) this.back(this.now.i - s.i); return; }
+    this.now = s; this.turning = true;
+    let shown; try { shown = this.routes[s.name](...s.args); } finally { this.turning = false; }
+    Promise.resolve(shown).then(() => { if (this.now === s) scrollTo(0, s.y || 0); });
+  }
+};
+// Мова, якою людина увійшла, лишається й далі: інакше панель і кабінет відкрилися б різними мовами.
+const keepLang = () => { try { if (!localStorage.getItem('lang')) localStorage.setItem('lang', LANG); } catch (e) { /* сховище заборонене */ } };
+
 async function rpc(name, args) {
   const { data, error } = await sb.rpc(name, args);
   if (error) throw error;

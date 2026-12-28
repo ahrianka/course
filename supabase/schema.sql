@@ -21,6 +21,13 @@ alter table public.profiles add column if not exists access boolean not null def
 alter table public.profiles alter column access set default false;
 -- Чи надсилати учневі лист про перевірену роботу. Вимикає сам учень у профілі.
 alter table public.profiles add column if not exists mail_results boolean not null default true;
+-- Коли надіслано лист про відкритий доступ. Хто мав доступ до появи листа, той його не чекає.
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'welcomed_at') then
+    alter table public.profiles add column welcomed_at timestamptz;
+    update public.profiles set welcomed_at = now() where access;
+  end if;
+end $$;
 create table if not exists public.tests (
   id text primary key check (id ~ '^[a-z0-9-]+$'),
   title text not null,
@@ -337,6 +344,8 @@ begin
   return jsonb_build_object(
     'now', now(),
     'is_teacher', private.is_teacher(), 'access', private.has_access(),
+    -- Чи людина вже вчилась тут: закритий доступ пояснюємо їй інакше, ніж новій.
+    'returning', exists (select 1 from public.attempts a join public.attempt_sections s on s.attempt_id = a.id where a.user_id = uid),
     'name', (select full_name from public.profiles where id = uid),
     'tests', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -904,7 +913,26 @@ create or replace function public.t_set_access(p_users uuid[], p_on boolean) ret
 language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_admin();
-  update public.profiles set access = p_on where id = any(p_users);
+  -- Закритий доступ скидає позначку, тому про нове відкриття людина знову дізнається з листа.
+  update public.profiles set access = p_on, welcomed_at = case when p_on then welcomed_at end where id = any(p_users);
+end $$;
+
+-- Кому ще не надіслано лист про відкритий доступ. Викликає функція notify-result від імені адміністратора.
+create or replace function public.t_to_welcome(p_users uuid[]) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  return coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'email', u.email, 'name', p.full_name))
+    from public.profiles p join auth.users u on u.id = p.id
+    where p.id = any(p_users) and p.access and p.welcomed_at is null and u.email_confirmed_at is not null
+      and not exists (select 1 from public.teachers t where t.user_id = p.id)), '[]');
+end $$;
+
+create or replace function public.t_welcomed(p_user uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  update public.profiles set welcomed_at = now() where id = p_user and access;
 end $$;
 
 create or replace function public.t_group_teacher(p_group uuid, p_teacher uuid) returns void
@@ -1092,7 +1120,7 @@ begin
     't_reset_section(uuid,text)', 't_close_attempt(uuid)', 't_tests(text[])', 't_save_test(text,text,jsonb)',
     't_set_open(text,boolean)', 't_save_material(text,text,text,jsonb,jsonb)', 't_create_test(text,jsonb)',
     't_hide_test(text,boolean)', 't_students()', 't_assign(text,uuid[],boolean)',
-    't_to_notify(uuid[])', 't_notified(uuid)', 'open_material(uuid)', 't_groups()', 't_save_group(uuid,text)', 't_delete_group(uuid)',
+    't_to_notify(uuid[])', 't_notified(uuid)', 't_to_welcome(uuid[])', 't_welcomed(uuid)', 'open_material(uuid)', 't_groups()', 't_save_group(uuid,text)', 't_delete_group(uuid)',
     't_group_member(uuid,uuid,boolean)', 't_group_test(uuid,text,boolean)',
     't_me()', 't_set_teacher(uuid,boolean)', 't_set_access(uuid[],boolean)', 't_group_teacher(uuid,uuid)',
     't_storage()', 't_unused()', 't_set_plan(text)',

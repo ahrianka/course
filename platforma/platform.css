@@ -470,3 +470,6 @@ body:not(.exam):has(.consent-box) main{padding-bottom:340px}
 .offline{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));z-index:60;width:max-content;max-width:calc(100% - 32px);margin:0;padding:10px 18px;transform:translateX(-50%);border-radius:12px;background:var(--ink);color:#fff;font-size:14px;font-weight:600;line-height:1.4;pointer-events:none}
 .app-card summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
 .app-card details[open] summary{margin-bottom:6px}
+.toast button{margin-left:14px;padding:4px 0;border:0;background:none;color:var(--sun);font:inherit;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.ask .notice{margin-bottom:10px}
+@media (max-width:999px){.tasks-first>:last-child{order:-1}}

@@ -1,6 +1,9 @@
 // Профіль українською й іспанською. Ключ це текст із profil.js.
 window.TEXTS = {
   uk: {
+    'Widok ucznia': 'Очима учня',
+    'Zobacz każde zadanie tak, jak widzi je uczeń. Nic się nie zapisuje.': 'Подивіться на будь-яке завдання так, як його бачить учень. Нічого не зберігається.',
+    'Otwórz widok ucznia': 'Відкрити очима учня',
     'Profil': 'Профіль',
     'Profil | Dogadamos': 'Профіль | Dogadamos',
     'Obecne hasło się nie zgadza.': 'Поточний пароль не підходить.',
@@ -50,6 +53,9 @@ window.TEXTS = {
     'Wyloguj się': 'Вийти'
   },
   es: {
+    'Widok ucznia': 'Vista del estudiante',
+    'Zobacz każde zadanie tak, jak widzi je uczeń. Nic się nie zapisuje.': 'Mira cada tarea como la ve el estudiante. No se guarda nada.',
+    'Otwórz widok ucznia': 'Abrir la vista del estudiante',
     'Profil': 'Perfil',
     'Profil | Dogadamos': 'Perfil | Dogadamos',
     'Obecne hasło się nie zgadza.': 'La contraseña actual no es correcta.',
