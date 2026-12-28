@@ -14,6 +14,11 @@ create table if not exists public.profiles (
 create table if not exists public.teachers (
   user_id uuid primary key references auth.users(id) on delete cascade
 );
+-- Адміністратор це викладач із повними правами: призначає викладачів, веде групи, відкриває доступ учням.
+alter table public.teachers add column if not exists is_admin boolean not null default false;
+-- Доступ учня. Хто вже був до появи поля, лишається з доступом, нові чекають, доки адміністратор його відкриє.
+alter table public.profiles add column if not exists access boolean not null default true;
+alter table public.profiles alter column access set default false;
 create table if not exists public.tests (
   id text primary key check (id ~ '^[a-z0-9-]+$'),
   title text not null,
@@ -62,6 +67,8 @@ create table if not exists public.groups (
   name text not null,
   created_at timestamptz not null default now()
 );
+-- Хто веде групу. Викладач бачить лише свої групи.
+alter table public.groups add column if not exists teacher_id uuid references auth.users(id) on delete set null;
 create table if not exists public.group_members (
   group_id uuid not null references public.groups(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -99,6 +106,51 @@ create or replace function private.require_teacher() returns void
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if not private.is_teacher() then raise exception 'not_teacher'; end if;
+end $$;
+
+create or replace function private.is_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.teachers where user_id = (select auth.uid()) and is_admin)
+$$;
+
+create or replace function private.require_admin() returns void
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not private.is_admin() then raise exception 'not_admin'; end if;
+end $$;
+
+-- Чи може викладач бачити цю людину: адміністратор усіх, викладач себе й учнів своїх груп.
+create or replace function private.is_mine(p_user uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.is_admin() or (private.is_teacher() and (p_user = (select auth.uid()) or exists (
+    select 1 from public.group_members m join public.groups g on g.id = m.group_id
+     where m.user_id = p_user and g.teacher_id = (select auth.uid()))))
+$$;
+
+create or replace function private.require_work(p_attempt uuid) returns void
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.require_teacher();
+  if not exists (select 1 from public.attempts where id = p_attempt and private.is_mine(user_id)) then raise exception 'not_yours'; end if;
+end $$;
+
+create or replace function private.require_group(p_group uuid) returns void
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.require_teacher();
+  if not private.is_admin() and not exists (select 1 from public.groups where id = p_group and teacher_id = (select auth.uid())) then raise exception 'not_yours'; end if;
+end $$;
+
+-- Учень із закритим доступом не може починати й відкривати матеріали. Викладачів це не стосується.
+create or replace function private.has_access() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.is_teacher() or exists (select 1 from public.profiles where id = (select auth.uid()) and access)
+$$;
+
+create or replace function private.require_access() returns void
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not private.has_access() then raise exception 'no_access'; end if;
 end $$;
 
 create or replace function private.on_new_user() returns trigger
@@ -231,7 +283,7 @@ begin
   end loop;
   return jsonb_build_object(
     'now', now(),
-    'is_teacher', private.is_teacher(),
+    'is_teacher', private.is_teacher(), 'access', private.has_access(),
     'name', (select full_name from public.profiles where id = uid),
     'tests', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -246,7 +298,7 @@ begin
             from public.attempt_sections s where s.attempt_id = a.id), '{}')) end
         ) order by t.created_at)
       from public.tests t left join public.attempts a on a.test_id = t.id and a.user_id = uid
-      where t.is_open or a.id is not null), '[]'));
+      where private.has_access() and (t.is_open or a.id is not null)), '[]'));
 end $$;
 
 create or replace function public.start_attempt(p_test text, p_code text) returns uuid
@@ -254,6 +306,7 @@ language plpgsql security definer set search_path = '' as $$
 declare uid uuid := auth.uid(); v uuid;
 begin
   if uid is null then raise exception 'not_signed_in'; end if;
+  perform private.require_access();
   select id into v from public.attempts where user_id = uid and test_id = p_test;
   if found then return v; end if;
   if not exists (select 1 from public.tests t join public.test_secrets s on s.test_id = t.id
@@ -272,6 +325,7 @@ language plpgsql security definer set search_path = '' as $$
 declare a public.attempts; c jsonb; s public.attempt_sections;
 begin
   a := private.require_own_attempt(p_attempt);
+  perform private.require_access();
   select content#>array['sections', p_section] into c from public.tests where id = a.test_id;
   if c is null then raise exception 'section_not_found'; end if;
   if a.status = 'in_progress' then
@@ -360,6 +414,7 @@ language plpgsql security definer set search_path = '' as $$
 declare a public.attempts;
 begin
   a := private.require_own_attempt(p_attempt);
+  perform private.require_access();
   return (select jsonb_build_object('title', title, 'blocks', content->'blocks')
             from public.tests where id = a.test_id and content->>'kind' = 'material');
 end $$;
@@ -382,13 +437,13 @@ begin
       'done', (select count(*) from public.attempt_sections s where s.attempt_id = a.id and s.finished_at is not null),
       'scores', private.scores(a.id)) order by a.created_at desc)
     from public.attempts a join public.profiles p on p.id = a.user_id
-    join public.tests t on t.id = a.test_id where not t.is_hidden), '[]');
+    join public.tests t on t.id = a.test_id where not t.is_hidden and private.is_mine(a.user_id)), '[]');
 end $$;
 
 create or replace function public.t_attempt(p_attempt uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform private.require_teacher();
+  perform private.require_work(p_attempt);
   perform private.settle(p_attempt);
   return (select jsonb_build_object(
       'id', a.id, 'name', p.full_name, 'email', p.email, 'status', a.status,
@@ -405,7 +460,7 @@ create or replace function public.t_save_grade(p_attempt uuid, p_escrita jsonb, 
   p_escrita_comment text, p_oral_comment text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform private.require_teacher();
+  perform private.require_work(p_attempt);
   insert into public.grades (attempt_id, escrita, oral, escrita_comment, oral_comment)
   values (p_attempt, p_escrita, p_oral, left(p_escrita_comment, 5000), left(p_oral_comment, 5000))
   on conflict (attempt_id) do update set escrita = excluded.escrita, oral = excluded.oral,
@@ -425,10 +480,10 @@ begin
   perform private.require_teacher();
   if p_on then
     update public.attempts a set status = 'published', published_at = now()
-     where a.id = any(p_attempts) and a.status = 'submitted' and private.is_graded(a.id);
+     where a.id = any(p_attempts) and private.is_mine(a.user_id) and a.status = 'submitted' and private.is_graded(a.id);
   else
     update public.attempts set status = 'submitted', published_at = null
-     where id = any(p_attempts) and status = 'published';
+     where id = any(p_attempts) and private.is_mine(user_id) and status = 'published';
   end if;
   get diagnostics n = row_count;
   return n;
@@ -442,13 +497,13 @@ begin
   return coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'email', u.email, 'name', p.full_name, 'title', t.title))
     from public.attempts a join auth.users u on u.id = a.user_id join public.profiles p on p.id = a.user_id
     join public.tests t on t.id = a.test_id
-    where a.id = any(p_attempts) and a.status = 'published' and a.notified_at is null), '[]');
+    where a.id = any(p_attempts) and private.is_mine(a.user_id) and a.status = 'published' and a.notified_at is null), '[]');
 end $$;
 
 create or replace function public.t_notified(p_attempt uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform private.require_teacher();
+  perform private.require_work(p_attempt);
   update public.attempts set notified_at = now() where id = p_attempt and status = 'published';
 end $$;
 
@@ -456,7 +511,7 @@ end $$;
 create or replace function public.t_reset_section(p_attempt uuid, p_section text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform private.require_teacher();
+  perform private.require_work(p_attempt);
   delete from public.attempt_sections where attempt_id = p_attempt and section = p_section;
   update public.attempts set status = 'in_progress', submitted_at = null, published_at = null, notified_at = null where id = p_attempt;
 end $$;
@@ -465,7 +520,7 @@ end $$;
 create or replace function public.t_close_attempt(p_attempt uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform private.require_teacher();
+  perform private.require_work(p_attempt);
   insert into public.attempt_sections (attempt_id, section, deadline, finished_at)
     select p_attempt, k, now(), now() from public.attempts a join public.tests t on t.id = a.test_id,
       jsonb_object_keys(t.content->'sections') k where a.id = p_attempt
@@ -491,6 +546,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_teacher();
   return coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'content', t.content,
+      'started', (select count(distinct a.id) from public.attempts a join public.attempt_sections s on s.attempt_id = a.id where a.test_id = t.id),
       'is_open', t.is_open, 'is_hidden', t.is_hidden, 'access_code', x.access_code, 'keys', x.keys, 'missing', private.missing(t.id))
       order by t.created_at)
     from public.tests t join public.test_secrets x on x.test_id = t.id), '[]');
@@ -552,6 +608,8 @@ create or replace function public.t_hide_test(p_test text, p_on boolean) returns
 language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_teacher();
+  -- Приховане зникає в усіх, тому чужі роботи може прибрати лише адміністратор.
+  if p_on and exists (select 1 from public.attempts where test_id = p_test and not private.is_mine(user_id)) then raise exception 'not_yours'; end if;
   update public.tests set is_hidden = p_on, is_open = is_open and not p_on where id = p_test;
 end $$;
 
@@ -562,11 +620,12 @@ begin
   perform private.require_teacher();
   return coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.full_name, 'email', p.email,
       'is_teacher', exists (select 1 from public.teachers x where x.user_id = p.id),
+      'is_admin', exists (select 1 from public.teachers x where x.user_id = p.id and x.is_admin), 'access', p.access,
       'attempts', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'test', a.test_id, 'status', a.status,
           'started', exists (select 1 from public.attempt_sections s where s.attempt_id = a.id)) order by a.created_at)
         from public.attempts a where a.user_id = p.id), '[]')) order by p.created_at desc)
     from public.profiles p join auth.users u on u.id = p.id
-    where u.email_confirmed_at is not null), '[]');
+    where u.email_confirmed_at is not null and private.is_mine(p.id)), '[]');
 end $$;
 
 -- Дати тест учневі або забрати. Розпочату роботу забрати не можна.
@@ -574,6 +633,7 @@ create or replace function public.t_assign(p_test text, p_users uuid[], p_on boo
 language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_teacher();
+  if exists (select 1 from unnest(p_users) u where not private.is_mine(u)) then raise exception 'not_yours'; end if;
   if p_on then
     insert into public.attempts (user_id, test_id) select u, p_test from unnest(p_users) u
       on conflict (user_id, test_id) do nothing;
@@ -590,17 +650,17 @@ create or replace function public.t_groups() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_teacher();
-  return coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name,
+  return coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name, 'teacher', g.teacher_id,
       'members', coalesce((select jsonb_agg(m.user_id) from public.group_members m where m.group_id = g.id), '[]'),
       'tests', coalesce((select jsonb_agg(x.test_id) from public.group_tests x where x.group_id = g.id), '[]')) order by g.created_at)
-    from public.groups g), '[]');
+    from public.groups g where private.is_admin() or g.teacher_id = auth.uid()), '[]');
 end $$;
 
 create or replace function public.t_save_group(p_id uuid, p_name text) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare v uuid := p_id;
 begin
-  perform private.require_teacher();
+  perform private.require_admin();
   if btrim(p_name) = '' then raise exception 'empty_title'; end if;
   if v is null then insert into public.groups (name) values (left(btrim(p_name), 80)) returning id into v;
   else update public.groups set name = left(btrim(p_name), 80) where id = v; end if;
@@ -611,14 +671,14 @@ end $$;
 create or replace function public.t_delete_group(p_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform private.require_teacher();
+  perform private.require_admin();
   delete from public.groups where id = p_id;
 end $$;
 
 create or replace function public.t_group_member(p_group uuid, p_user uuid, p_on boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform private.require_teacher();
+  perform private.require_admin();
   if p_on then
     insert into public.group_members (group_id, user_id) values (p_group, p_user) on conflict do nothing;
     insert into public.attempts (user_id, test_id) select p_user, x.test_id from public.group_tests x where x.group_id = p_group
@@ -632,7 +692,7 @@ end $$;
 create or replace function public.t_group_test(p_group uuid, p_test text, p_on boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform private.require_teacher();
+  perform private.require_group(p_group);
   if p_on then
     insert into public.group_tests (group_id, test_id) values (p_group, p_test) on conflict do nothing;
     insert into public.attempts (user_id, test_id) select m.user_id, p_test from public.group_members m where m.group_id = p_group
@@ -647,11 +707,51 @@ begin
   end if;
 end $$;
 
+-- ---------- адміністратор ----------
+
+-- Хто я в панелі: від цього залежить, які кнопки показати.
+create or replace function public.t_me() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_teacher();
+  return jsonb_build_object('id', auth.uid(), 'is_admin', private.is_admin());
+end $$;
+
+-- Дає або забирає права викладача. Адміністратора так не зняти. Групи колишнього викладача лишаються без нього.
+create or replace function public.t_set_teacher(p_user uuid, p_on boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  if p_on then
+    if not exists (select 1 from auth.users where id = p_user and email_confirmed_at is not null) then raise exception 'user_not_found'; end if;
+    insert into public.teachers (user_id) values (p_user) on conflict do nothing;
+  else
+    if exists (select 1 from public.teachers where user_id = p_user and is_admin) then raise exception 'is_admin'; end if;
+    delete from public.teachers where user_id = p_user;
+    update public.groups set teacher_id = null where teacher_id = p_user;
+  end if;
+end $$;
+
+create or replace function public.t_set_access(p_users uuid[], p_on boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  update public.profiles set access = p_on where id = any(p_users);
+end $$;
+
+create or replace function public.t_group_teacher(p_group uuid, p_teacher uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  if p_teacher is not null and not exists (select 1 from public.teachers where user_id = p_teacher) then raise exception 'not_teacher_user'; end if;
+  update public.groups set teacher_id = p_teacher where id = p_group;
+end $$;
+
 create or replace function public.t_set_open(p_test text, p_open boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 declare m jsonb := private.missing(p_test);
 begin
-  perform private.require_teacher();
+  perform private.require_admin();
   if p_open and (jsonb_array_length(m->'audio') > 0
       or exists (select 1 from jsonb_each_text(m->'keys') k where k.value::int <> 0)) then
     raise exception 'test_incomplete';
@@ -696,7 +796,13 @@ $$;
 create or replace function private.can_read_file(p_name text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.attempts a
-    where a.user_id = (select auth.uid()) and a.test_id = split_part(p_name, '/', 1))
+    where a.user_id = (select auth.uid()) and a.test_id = split_part(p_name, '/', 1)) and private.has_access()
+$$;
+
+-- Записи голосу чує той, хто може бачити роботу. Шлях: <робота>/<файл>
+create or replace function private.can_listen(p_name text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.attempts a where a.id::text = split_part(p_name, '/', 1) and private.is_mine(a.user_id))
 $$;
 
 drop policy if exists dele_files_read on storage.objects;
@@ -720,7 +826,7 @@ create policy dele_rec_insert on storage.objects for insert to authenticated
   with check (bucket_id = 'recordings' and private.can_record(name));
 drop policy if exists dele_rec_read on storage.objects;
 create policy dele_rec_read on storage.objects for select to authenticated
-  using (bucket_id = 'recordings' and private.is_teacher());
+  using (bucket_id = 'recordings' and private.can_listen(name));
 
 -- ---------- права ----------
 
@@ -728,7 +834,7 @@ create or replace function public.ping() returns text language sql stable set se
 
 revoke all on all functions in schema private from public, anon, authenticated;
 grant usage on schema private to authenticated;
-grant execute on function private.is_teacher(), private.can_hear(text), private.can_record(text), private.can_read_file(text) to authenticated;
+grant execute on function private.is_teacher(), private.can_hear(text), private.can_record(text), private.can_read_file(text), private.can_listen(text) to authenticated;
 
 do $$
 declare f text;
@@ -741,7 +847,8 @@ begin
     't_set_open(text,boolean)', 't_save_material(text,text,text,jsonb,jsonb)', 't_create_test(text,jsonb)',
     't_hide_test(text,boolean)', 't_students()', 't_assign(text,uuid[],boolean)',
     't_to_notify(uuid[])', 't_notified(uuid)', 'open_material(uuid)', 't_groups()', 't_save_group(uuid,text)', 't_delete_group(uuid)',
-    't_group_member(uuid,uuid,boolean)', 't_group_test(uuid,text,boolean)'] loop
+    't_group_member(uuid,uuid,boolean)', 't_group_test(uuid,text,boolean)',
+    't_me()', 't_set_teacher(uuid,boolean)', 't_set_access(uuid[],boolean)', 't_group_teacher(uuid,uuid)'] loop
     execute format('revoke all on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;

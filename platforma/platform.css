@@ -271,6 +271,9 @@ main>.narrow{width:100%;margin:24px auto}
 .person-row>:not(summary){margin-left:36px}
 .person-row .gives{padding:12px 0 18px}
 .tags{display:flex;flex-wrap:wrap;gap:6px}
+.chips .plain{padding-right:14px}
+.rights{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;padding-bottom:16px}
+.person-row .gives:empty{display:none}
 .find{max-width:320px;min-height:44px}
 .give select{border-color:#CFC3BA}
 

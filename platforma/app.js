@@ -18,6 +18,7 @@ let leave = () => true; // що зробити, коли учень іде з е
 
 const pts = n => String(n).replace('.', ',');
 const oops = e => isCode(e, 'bad_code') ? 'Ten kod nie pasuje. Sprawdź go w wiadomości od lektorki.'
+  : isCode(e, 'no_access') ? 'Dostęp do zadań jest teraz zamknięty. Napisz do lektorki.'
   : isCode(e, 'section_closed') ? 'Czas na tę część już minął.'
   : isCode(e, 'Invalid login') ? 'E-mail albo hasło się nie zgadza.'
   : isCode(e, 'not confirmed') ? 'Najpierw potwierdź e-mail. Kliknij link w wiadomości od nas.'
@@ -53,7 +54,7 @@ function auth(mode, note) {
       if (!data.session) return confirmEmail(email, 'Wysłaliśmy wiadomość na ' + email + '.');
       home();
     }, oops),
-    h('button.linkbtn', { type: 'button', onclick: () => auth(signup ? 'login' : 'signup') }, signup ? 'Mam już konto' : 'Nie mam konta'),
+    h('button.linkbtn', { type: 'button', onclick: () => auth(signup ? 'login' : 'signup') }, signup ? 'Mam już konto' : 'Zarejestruj się'),
     !signup && h('button.linkbtn', { type: 'button', onclick: () => forgot() }, 'Nie pamiętam hasła')));
 }
 function confirmEmail(email, text) {
@@ -100,7 +101,8 @@ async function home(note) {
     waiting.length > 0 && h('section.rows', h('h2', 'Czeka na sprawdzenie'), waiting.map(t => testCard(t, offset))),
     ready.length > 0 && h('section.rows', h('h2', 'Sprawdzone'), ready.map(t => testCard(t, offset))),
     files.length > 0 && h('section.rows', h('h2', 'Materiały'), files.map(t => testCard(t, offset))),
-    !d.tests.length && h('p.notice', 'Nie masz jeszcze zadań. Pojawią się tutaj, gdy lektorka je przydzieli.'),
+    !d.access && h('div.empty', h('h2', 'Konto jest gotowe'), h('p', 'Dostęp do zadań otworzymy po potwierdzeniu miejsca na kursie. Gdy to zrobimy, zadania pojawią się na tej stronie.'), h('button.btn.small.ghost', { onclick: () => home() }, 'Sprawdź ponownie')),
+    d.access && !d.tests.length && h('p.notice', 'Nie masz jeszcze zadań. Pojawią się tutaj, gdy lektorka je przydzieli.'),
     h('button.linkbtn', { onclick: () => newPassword(true) }, 'Zmień hasło'));
 }
 function testCard(t, offset) {
