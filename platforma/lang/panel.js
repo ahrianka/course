@@ -479,6 +479,7 @@ window.TEXTS = {
     'Supabase ще не підключено: заповніть config.js.': 'Supabase nie jest jeszcze podłączony: uzupełnij config.js.',
     'Вийти': 'Wyloguj się',
     'Очима учня': 'Oczami ucznia',
+    'Спершу збережіть: учень бачить лише збережене.': 'Najpierw zapisz: uczeń widzi tylko to, co zapisane.',
     'Панель викладача | Dogadamos': 'Panel lektora | Dogadamos',
     '»': '”'
   },
@@ -961,6 +962,7 @@ window.TEXTS = {
     'Supabase ще не підключено: заповніть config.js.': 'Supabase aún no está conectado: completa config.js.',
     'Вийти': 'Salir',
     'Очима учня': 'Ver como estudiante',
+    'Спершу збережіть: учень бачить лише збережене.': 'Guarda primero: el estudiante solo ve lo guardado.',
     'Панель викладача | Dogadamos': 'Panel del profesor | Dogadamos',
     '»': '»'
   }

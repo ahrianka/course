@@ -931,7 +931,7 @@ async function edit(id, part) {
     refresh(); pick(now);
   }
   show(nav('tests'), back(T('Усі матеріали'), tests),
-    h('label.write.title', KINDS[m.kind], h('input', { type: 'text', maxlength: 120, value: m.title, oninput: ev => { m.title = ev.target.value; touch(); } })), 
+    h('div.part-head', h('label.write.title', KINDS[m.kind], h('input', { type: 'text', maxlength: 120, value: m.title, oninput: ev => { m.title = ev.target.value; touch(); } })), h('a.btn.small.ghost', { href: './?uczen=' + encodeURIComponent(m.id), target: '_blank', onclick: ev => { if (unsaved) { ev.preventDefault(); toast(T('Спершу збережіть: учень бачить лише збережене.')); } } }, T('Очима учня'))),
     started > 0 && h('p.notice', T('Це вже почали: ') + started + T('. Тексти й відповіді можна виправляти, бали перерахуються самі. ') + (m.kind === 'task' ? T('Додавати й прибирати питання вже не можна.') : '')),
     h('div.editor', tabs, stage), h('div.savebar', note, act(T('Зберегти'), save)));
   build(); window.scrollTo(0, 0);

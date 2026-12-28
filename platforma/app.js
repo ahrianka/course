@@ -94,18 +94,18 @@ function newPassword() {
 // ---------- головна ----------
 async function home(note) {
   opened0 = '';
-  history.replaceState(null, '', location.pathname + (asStudent ? '?uczen' : ''));
+  history.replaceState(null, '', location.pathname + (asStudent ? location.search : ''));
   signedIn(true);
   let d;
   try { d = await rpc('my_home'); }
   catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Spróbuj ponownie'))); }
   if (d.is_teacher && !asStudent) return location.replace('panel.html');
-  brandTo(d.is_teacher ? 'panel.html' : './');
+  if (d.is_teacher) return studentView(new URLSearchParams(location.search).get('uczen'));
+  brandTo('./');
   const offset = Date.parse(d.now) - Date.now();
   const files = d.tests.filter(t => t.kind === 'material'), exams = d.tests.filter(t => t.kind !== 'material'), is = (t, x) => t.attempt && t.attempt.status === x;
   const waiting = exams.filter(t => is(t, 'submitted')), ready = exams.filter(t => is(t, 'published')), todo = exams.filter(t => !waiting.includes(t) && !ready.includes(t));
   show(h('h1', d.name ? T('Cześć, ') + d.name.split(' ')[0] + '!' : T('Cześć!')), typeof note === 'string' && h('p.notice', note),
-    d.is_teacher && h('p', h('a', { href: 'panel.html' }, T('Przejdź do panelu lektora'))),
     todo.map(t => testCard(t, offset)),
     waiting.length > 0 && h('section.rows', h('h2', T('Czeka na sprawdzenie')), waiting.map(t => testCard(t, offset))),
     ready.length > 0 && h('section.rows', h('h2', T('Sprawdzone')), ready.map(t => testCard(t, offset))),
@@ -553,7 +553,7 @@ function recorder(S) {
     const path = S.id + '/oral-' + Date.now();
     try {
       if (done() === i) {
-        const { error } = await sb.storage.from('recordings').upload(path, blob, { contentType: blob.type });
+        const { error } = rehearsing ? {} : await sb.storage.from('recordings').upload(path, blob, { contentType: blob.type });
         if (error) throw error;
         S.answers.recordings = [...(S.answers.recordings || []), { path, seconds, title: many || S.answers.choice ? taskName(S, i) : '' }];
       }

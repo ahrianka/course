@@ -1,6 +1,19 @@
 // Кабінет учня українською й іспанською. Ключ це текст із app.js, мова за замовчуванням польська. Нова мова це ще один такий словник.
 window.TEXTS = {
   uk: {
+    'Wróć do panelu': 'Повернутися в панель',
+    'Widok ucznia': 'Вигляд учня',
+    'Tak to widzi uczeń. Nic się nie zapisuje.': 'Так це бачить учень. Нічого не зберігається.',
+    'Wybierz materiał, żeby zobaczyć go tak jak uczeń.': 'Виберіть матеріал, щоб побачити його так, як учень.',
+    'Inny materiał': 'Інший матеріал',
+    'Pełny test DELE B2': 'Повний тест DELE B2',
+    'Zadanie': 'Завдання',
+    'Materiał': 'Матеріал',
+    'Zobacz': 'Переглянути',
+    'Nic nie znaleziono.': 'Нічого не знайдено.',
+    'Pokazujemy 30 pierwszych. Wpisz nazwę, żeby znaleźć inne.': 'Показано перші 30. Впишіть назву, щоб знайти інші.',
+    'Co chcesz zobaczyć?': 'Що хочете побачити?',
+    'Szukaj po nazwie': 'Знайти за назвою',
     'Potwierdzenie przyjęte. Zaloguj się.': 'Підтвердження прийнято. Увійди.',
     'Profil': 'Профіль',
     'Nagraj próbę jeszcze raz': 'Записати пробу ще раз',
@@ -183,11 +196,23 @@ window.TEXTS = {
     'Chwileczkę…': 'Хвилинку…',
     'Ten link wygasł albo był już użyty. Zaloguj się lub poproś o nowy.': 'Це посилання застаріло або вже використане. Увійди або попроси нове.',
     'E-mail potwierdzony. Konto jest gotowe.': 'Пошту підтверджено. Акаунт готовий.',
-    'Przejdź do panelu lektora': 'Перейти до панелі викладача',
     'Strona kursu': 'Сторінка курсу',
     'Platforma testów | Dogadamos': 'Платформа тестів | Dogadamos'
   },
   es: {
+    'Wróć do panelu': 'Volver al panel',
+    'Widok ucznia': 'Vista del estudiante',
+    'Tak to widzi uczeń. Nic się nie zapisuje.': 'Así lo ve el estudiante. No se guarda nada.',
+    'Wybierz materiał, żeby zobaczyć go tak jak uczeń.': 'Elige un material para verlo como un estudiante.',
+    'Inny materiał': 'Otro material',
+    'Pełny test DELE B2': 'Examen DELE B2 completo',
+    'Zadanie': 'Tarea',
+    'Materiał': 'Material',
+    'Zobacz': 'Ver',
+    'Nic nie znaleziono.': 'No se ha encontrado nada.',
+    'Pokazujemy 30 pierwszych. Wpisz nazwę, żeby znaleźć inne.': 'Se muestran los 30 primeros. Escribe el nombre para encontrar otros.',
+    'Co chcesz zobaczyć?': '¿Qué quieres ver?',
+    'Szukaj po nazwie': 'Buscar por nombre',
     'Potwierdzenie przyjęte. Zaloguj się.': 'Confirmación recibida. Inicia sesión.',
     'Profil': 'Perfil',
     'Nagraj próbę jeszcze raz': 'Grabar otra prueba',
@@ -370,7 +395,6 @@ window.TEXTS = {
     'Chwileczkę…': 'Un momento…',
     'Ten link wygasł albo był już użyty. Zaloguj się lub poproś o nowy.': 'Este enlace ha caducado o ya se ha usado. Entra o pide uno nuevo.',
     'E-mail potwierdzony. Konto jest gotowe.': 'Correo confirmado. Tu cuenta está lista.',
-    'Przejdź do panelu lektora': 'Ir al panel del profesor',
     'Strona kursu': 'El curso',
     'Platforma testów | Dogadamos': 'Plataforma de pruebas | Dogadamos'
   }

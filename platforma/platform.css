@@ -420,3 +420,16 @@ a.back{text-decoration:none}
 .me[aria-current=page]{color:var(--ink)}
 .fold{display:grid;gap:12px;justify-items:start}.fold form{width:100%}
 .stack .lead-form>.btn{justify-self:start;margin:0}.stack .lead-form>.linkbtn{justify-self:start}
+
+/* Вигляд учня */
+.viewing{position:sticky;top:0;z-index:40;background:var(--ink);color:#fff}
+.viewing .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;justify-content:space-between;padding-top:10px;padding-bottom:10px}
+.viewing p{display:flex;flex-wrap:wrap;gap:0 12px;margin:0;font-size:15px}
+.viewing .cta{gap:10px;margin:0}
+.viewing .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
+.viewer .top,.viewer .exambar{top:var(--band,64px)}
+.viewer .top-side>:not(.lang){display:none}
+.seek{width:100%;max-width:460px;min-height:48px;padding:10px 14px;border:1.5px solid #CFC3BA;border-radius:12px;background:#fff;font:400 16px/1.2 var(--font)}
+a.btn{text-decoration:none}
+.part-head>.title{flex:1 1 320px}
+@media (max-width:699px){.viewing .btn.ghost,.viewing p span{display:none}.viewing .wrap{flex-wrap:nowrap;padding-top:6px;padding-bottom:6px}.viewing .cta{flex:none;width:auto}.viewing .cta .btn{width:auto;flex:none}}
