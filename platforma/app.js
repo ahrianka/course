@@ -35,8 +35,10 @@ const PAGE = location.href.split(/[?#]/)[0];
 const asStudent = new URLSearchParams(location.search).has('uczen');
 let opened0 = ''; // яка форма відкрита, щоб зміна мови її не закрила
 onLang.where = () => opened0;
+// Логотип веде на головний екран людини: гостя на сайт курсу, учня до його завдань, викладача в панель.
+const brandTo = href => { document.querySelector('.brand').href = href; };
 function auth(mode, note) {
-  opened0 = mode;
+  opened0 = mode; brandTo('../');
   const signup = mode === 'signup';
   show(h('section.auth', h('h1', signup ? T('Załóż konto') : T('Zaloguj się')), note && h('p.notice', note),
     h('p.soft', signup ? T('Konto jest potrzebne, żeby zapisać Twoje odpowiedzi i pokazać wynik.') : T('Tu rozwiązujesz test i sprawdzasz wynik.')),
@@ -98,6 +100,7 @@ async function home(note) {
   try { d = await rpc('my_home'); }
   catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Spróbuj ponownie'))); }
   if (d.is_teacher && !asStudent) return location.replace('panel.html');
+  brandTo(d.is_teacher ? 'panel.html' : './');
   const offset = Date.parse(d.now) - Date.now();
   const files = d.tests.filter(t => t.kind === 'material'), exams = d.tests.filter(t => t.kind !== 'material'), is = (t, x) => t.attempt && t.attempt.status === x;
   const waiting = exams.filter(t => is(t, 'submitted')), ready = exams.filter(t => is(t, 'published')), todo = exams.filter(t => !waiting.includes(t) && !ready.includes(t));
@@ -567,7 +570,11 @@ async function result(id) {
   const out = document.getElementById('logout');
   out.textContent = T('Wyloguj się');
   out.onclick = async () => { if (!leave()) return; await sb.auth.signOut(); out.hidden = true; auth('login'); };
-  document.querySelector('.brand').onclick = ev => { ev.preventDefault(); if (!out.hidden && leave()) home(); };
+  document.querySelector('.brand').onclick = ev => {
+    if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return; // нова вкладка
+    if (!leave()) return ev.preventDefault();
+    if (ev.currentTarget.getAttribute('href') === './') { ev.preventDefault(); home(); }
+  };
   // Посилання з листа веде на наш домен і несе одноразовий код, який обмінюємо на вхід.
   let expired = arrived.has('error');
   if (arrived.has('token_hash')) {

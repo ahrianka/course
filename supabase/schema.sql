@@ -730,8 +730,12 @@ begin
   perform private.require_teacher();
   return coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'kind', coalesce(t.content->>'kind', 'full'),
       'is_open', t.is_open, 'is_hidden', t.is_hidden, 'given', coalesce(n.given, 0),
-      'author', (select coalesce(nullif(p.full_name, ''), p.email) from public.profiles p where p.id = t.created_by)) order by t.created_at desc)
-    from public.tests t left join (select a.test_id, count(*) given from public.attempts a where a.user_id in (select private.my_people()) group by 1) n on n.test_id = t.id), '[]');
+      'author', (select coalesce(nullif(p.full_name, ''), p.email) from public.profiles p where p.id = t.created_by),
+      -- Змінюється разом із текстами, ключами або складом аудіо: доки те саме, повний вміст повторно не просимо.
+      'stamp', concat_ws('.', t.xmin, x.xmin, coalesce(s.n, 0))) order by t.created_at desc)
+    from public.tests t join public.test_secrets x on x.test_id = t.id
+    left join (select split_part(name, '/', 1) id, count(*) n from storage.objects where bucket_id = 'audio' group by 1) s on s.id = t.id
+    left join (select a.test_id, count(*) given from public.attempts a where a.user_id in (select private.my_people()) group by 1) n on n.test_id = t.id), '[]');
 end $$;
 
 drop function if exists public.t_tests();

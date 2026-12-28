@@ -60,11 +60,15 @@ const confirmLeave = () => { const n = document.querySelector('.unsaved'); if (!
 let section = '';
 onLang.where = () => section;
 onLang.ask = () => { if (unsaved && !confirmLeave()) return false; unsaved = false; return true; };
-const FRESH = 20000, forget = remembering({ t_me: FRESH, t_groups: FRESH, t_students: FRESH, t_library: FRESH, t_works: 5000, t_payments: FRESH, t_storage: 0, t_unused: 0, t_tests: 0, t_attempt: 0, t_person: 0, t_given: 0, t_tg_state: 0, t_tg_link: 0, t_to_notify: 0 });
+// Списки живуть хвилину, роботи 15 секунд: учні здають їх без нас. Власна зміна стирає все одразу.
+const FRESH = 60000, forget = remembering({ t_me: FRESH, t_groups: FRESH, t_students: FRESH, t_library: FRESH, t_payments: FRESH, t_works: 15000, t_tg_state: 15000,
+  t_storage: 0, t_unused: 0, t_tests: 0, t_attempt: 0, t_person: 0, t_given: 0, t_to_notify: 0 });
 // Дані розділу просимо ще до натискання, коли на нього навели мишу: тоді він відкривається одразу.
 const AHEAD = { list: () => [['t_me'], ['t_groups'], ['t_works', worksAsk()]], tests: () => [['t_me'], ['t_library']], groups: () => [['t_me'], ['t_students'], ['t_groups']],
-  people: () => [['t_me'], ['t_students'], ['t_groups'], ['t_library']], pays: () => [['t_me'], ['t_students'], ['t_groups'], ['t_payments']] };
-const ahead = k => AHEAD[k]().forEach(([name, args]) => rpc(name, args).catch(() => {}));
+  people: () => [['t_me'], ['t_students'], ['t_groups'], ['t_library']], pays: () => [['t_me'], ['t_students'], ['t_groups'], ['t_payments'], ['t_tg_state']] };
+// Миша, яка лише пролітає над меню, нічого не просить.
+let aim;
+const ahead = k => { clearTimeout(aim); aim = setTimeout(() => AHEAD[k]().forEach(([name, args]) => rpc(name, args).catch(() => {})), 80); };
 const bar = document.getElementById('nav');
 const mark = on => { for (const b of bar.children) b.setAttribute('aria-current', b.dataset.k === on ? 'page' : 'false'); };
 // Кожен перехід має номер. Якщо, поки йшли дані, людина натиснула інше, стару сторінку не малюємо.
@@ -80,14 +84,15 @@ function nav(on) {
   const tabs = [['list', T('Роботи'), list], ['tests', T('Матеріали'), tests], ['groups', T('Групи'), groups], ['people', me && me.is_admin ? T('Люди') : T('Учні'), people], ...(me && me.is_admin ? [['pays', T('Оплати'), pays]] : [])];
   bar.hidden = !on; section = on || '';
   const names = tabs.map(x => x[1]).join('|');
-  if (bar.dataset.names !== names) { bar.dataset.names = names; bar.replaceChildren(...tabs.map(([k, name, go]) => h('button', { type: 'button', 'data-k': k, onpointerenter: () => ahead(k), onfocus: () => ahead(k), onclick: guard(async () => { const at = trip; await go(); if (trip <= at + 2) window.scrollTo(0, 0); }) }, name))); }
+  if (bar.dataset.names !== names) { bar.dataset.names = names; bar.replaceChildren(...tabs.map(([k, name, go]) => h('button', { type: 'button', 'data-k': k, onpointerenter: () => ahead(k), onpointerleave: () => clearTimeout(aim), onclick: guard(async () => { const at = trip; await go(); if (trip <= at + 2) window.scrollTo(0, 0); }) }, name))); }
   mark(on);
   return null;
 }
 const back = (label, fn) => h('button.back', { type: 'button', onclick: guard(fn) }, label);
 
+const brand = document.querySelector('.brand');
 function login(msg) {
-  nav();
+  nav(); brand.href = '../';
   show(h('section.auth', h('h1', T('Панель викладача')), msg && h('p.notice', msg),
     form([field(T('Пошта'), { name: 'email', type: 'email', required: true, autocomplete: 'email' }), field(T('Пароль'), { name: 'pass', type: 'password', required: true, autocomplete: 'current-password' })], T('Увійти'), async f => {
       const { error } = await sb.auth.signInWithPassword({ email: f.get('email').trim(), password: f.get('pass') });
@@ -231,7 +236,7 @@ async function list(msg) {
     d = first && await first || await load();
     if (late()) return;
   } catch (e) { return late() ? null : isCode(e, 'not_teacher') ? location.replace('./') : login(oops(e)); }
-  document.getElementById('logout').hidden = false;
+  document.getElementById('logout').hidden = false; brand.href = './panel.html';
   const row = a => h('article.item',
     h('div.whom', h('b', nameOf(a)), h('small', a.email), a.groups.length > 0 && h('small', a.groups.join(', '))),
     h('div.what', h('span', a.test), h('small', d.tab === 'now' ? T('пройдено частин: ') + a.done + T(' з ') + a.parts.length : T('здано ') + day(a.submitted_at))),
@@ -479,13 +484,14 @@ async function tests() {
   try { [me, rows] = await Promise.all([rpc('t_me'), rpc('t_library')]); } catch (e) { return late() ? null : show(nav('tests'), h('p.notice', oops(e))); }
   if (late()) return;
   const cells = new Map(), seenNow = new Set();
-  const fill = t => { const c = cells.get(t.id), lack = lacking.get(t.id); if (c && lack !== undefined) c.replaceChildren(h('span', h('span.state' + (lack ? '' : '.published'), lack ? T('не готово') : T('готово'))), ...(lack ? [h('small', T('Бракує: ') + lack)] : [])); };
+  const stamps = new Map(rows.map(t => [t.id, t.stamp])), known = t => lacking.has(t.id) && lacking.get(t.id).stamp === stamps.get(t.id);
+  const fill = t => { const c = cells.get(t.id), lack = known(t) ? lacking.get(t.id).lack : undefined; if (c && lack !== undefined) c.replaceChildren(h('span', h('span.state' + (lack ? '' : '.published'), lack ? T('не готово') : T('готово'))), ...(lack ? [h('small', T('Бракує: ') + lack)] : [])); };
   // Чи все заповнено, видно лише з повного вмісту: беремо його для рядків на екрані.
   const check = async some => {
     some.forEach(fill);
-    const ids = some.filter(t => !seenNow.has(t.id)).map(t => t.id); if (!ids.length) return;
+    const ids = some.filter(t => !known(t) && !seenNow.has(t.id)).map(t => t.id); if (!ids.length) return;
     ids.forEach(x => seenNow.add(x));
-    try { (await rpc('t_tests', { p_ids: ids })).forEach(t => { lacking.set(t.id, allLacks(material(t))); fill(t); }); } catch (e) { /* список працює й без цієї позначки */ }
+    try { (await rpc('t_tests', { p_ids: ids })).forEach(t => { lacking.set(t.id, { stamp: stamps.get(t.id), lack: allLacks(material(t)) }); fill(t); }); } catch (e) { /* список працює й без цієї позначки */ }
   };
   const row = t => { const cell = h('div.what', h('small', T('Завантажую…'))); cells.set(t.id, cell); return h('article.item.stuff', h('div.whom', t.is_hidden ? h('b', t.title) : h('button.name', { type: 'button', onclick: () => edit(t.id) }, t.title), h('small', KINDS[t.kind] + (t.author ? ', ' + t.author : ''))), cell,
     h('div.what', h('span', t.given ? T('Дано людям: ') + t.given : T('Нікому не дано')), t.is_open && h('small', T('відкрито за кодом'))),
@@ -1127,6 +1133,7 @@ async function payPlan(who) {
   const out = document.getElementById('logout');
   out.textContent = T('Вийти');
   out.onclick = guard(async () => { await sb.auth.signOut(); me = null; forget(); lacking.clear(); Object.keys(kept).forEach(k => delete kept[k]); out.hidden = true; login(); });
+  brand.onclick = ev => { if (ev.ctrlKey || ev.metaKey || ev.shiftKey || out.hidden) return; ev.preventDefault(); guard(list)(); };
   const { data } = await sb.auth.getSession();
   if (!data.session) return login();
   const go = { tests, groups, people, pays }[cameBack];
