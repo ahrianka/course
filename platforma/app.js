@@ -599,7 +599,7 @@ async function result(id) {
   if (!sb) return show(h('section.auth', h('h1', T('Platforma testów')), h('p.notice', T('Jeszcze przygotowujemy tę stronę. Zajrzyj tu wkrótce.'))));
   const out = document.getElementById('logout');
   out.textContent = T('Wyloguj się');
-  out.onclick = async () => { if (!leave()) return; await sb.auth.signOut(); signedIn(false); auth('login'); };
+  out.onclick = async () => { if (!leave()) return; await sb.auth.signOut({ scope: 'local' }); signedIn(false); auth('login'); };
   document.querySelector('.brand').onclick = ev => {
     if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return; // нова вкладка
     if (!leave()) return ev.preventDefault();

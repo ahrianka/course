@@ -99,7 +99,7 @@ function notices(d) {
   if (!sb) return location.replace('./');
   const out = document.getElementById('logout');
   out.textContent = T('Wyloguj się');
-  out.onclick = async () => { await sb.auth.signOut(); location.replace('./'); };
+  out.onclick = async () => { await sb.auth.signOut({ scope: 'local' }); location.replace('./'); };
   const { data } = await sb.auth.getSession();
   if (!data.session) return location.replace('./');
   profile();

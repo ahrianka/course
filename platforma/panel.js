@@ -1158,7 +1158,7 @@ async function payPlan(who) {
   if (!sb) return show(h('p.notice', T('Supabase ще не підключено: заповніть config.js.')));
   const out = document.getElementById('logout');
   out.textContent = T('Вийти');
-  out.onclick = guard(async () => { await sb.auth.signOut(); me = null; forget(); lacking.clear(); Object.keys(kept).forEach(k => delete kept[k]); signedIn(false); login(); });
+  out.onclick = guard(async () => { await sb.auth.signOut({ scope: 'local' }); me = null; forget(); lacking.clear(); Object.keys(kept).forEach(k => delete kept[k]); signedIn(false); login(); });
   brand.onclick = ev => { if (ev.ctrlKey || ev.metaKey || ev.shiftKey || out.hidden) return; ev.preventDefault(); guard(list)(); };
   const { data } = await sb.auth.getSession();
   if (!data.session) return login();
