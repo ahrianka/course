@@ -1,0 +1,10 @@
+// Хостинг на Cloudflare Workers: лише файли сайту, без серверного коду.
+{
+  "$schema": "https://json.schemastore.org/wrangler.json",
+  "name": "dogadamos",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": ".",
+    "not_found_handling": "404-page"
+  }
+}

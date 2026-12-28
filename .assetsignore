@@ -1,0 +1,6 @@
+# Що не має потрапляти на сайт
+.*
+*.md
+*.jsonc
+node_modules
+supabase
