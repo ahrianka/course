@@ -59,11 +59,28 @@ const confirmLeave = () => { const n = document.querySelector('.unsaved'); if (!
 let section = '';
 onLang.where = () => section;
 onLang.ask = () => { if (unsaved && !confirmLeave()) return false; unsaved = false; return true; };
+const FRESH = 20000, forget = remembering({ t_me: FRESH, t_groups: FRESH, t_students: FRESH, t_library: FRESH, t_works: 5000, t_payments: FRESH, t_tests: 0, t_attempt: 0, t_person: 0, t_given: 0, t_tg_state: 0, t_tg_link: 0, t_to_notify: 0 });
+// Дані розділу просимо ще до натискання, коли на нього навели мишу: тоді він відкривається одразу.
+const AHEAD = { list: () => [['t_me'], ['t_groups'], ['t_works', worksAsk()]], tests: () => [['t_library']], groups: () => [['t_me'], ['t_students'], ['t_groups']],
+  people: () => [['t_me'], ['t_students'], ['t_groups'], ['t_library']], pays: () => [['t_me'], ['t_students'], ['t_groups'], ['t_payments']] };
+const ahead = k => AHEAD[k]().forEach(([name, args]) => rpc(name, args).catch(() => {}));
+const bar = document.getElementById('nav');
+const mark = on => { for (const b of bar.children) b.setAttribute('aria-current', b.dataset.k === on ? 'page' : 'false'); };
+// Кожен перехід має номер. Якщо, поки йшли дані, людина натиснула інше, стару сторінку не малюємо.
+let trip = 0, slow;
+const settle = () => { clearTimeout(slow); document.body.classList.remove('busy'); };
+function enter(on) {
+  const mine = ++trip;
+  settle(); mark(on); slow = setTimeout(() => document.body.classList.add('busy'), 150);
+  return () => mine !== trip;
+}
 function nav(on) {
-  const bar = document.getElementById('nav');
+  trip++; settle();
+  const tabs = [['list', T('Роботи'), list], ['tests', T('Матеріали'), tests], ['groups', T('Групи'), groups], ['people', me && me.is_admin ? T('Люди') : T('Учні'), people], ...(me && me.is_admin ? [['pays', T('Оплати'), pays]] : [])];
   bar.hidden = !on; section = on || '';
-  bar.replaceChildren(...[['list', T('Роботи'), list], ['tests', T('Матеріали'), tests], ['groups', T('Групи'), groups], ['people', me && me.is_admin ? T('Люди') : T('Учні'), people], ...(me && me.is_admin ? [['pays', T('Оплати'), pays]] : [])].map(([k, name, go]) =>
-    h('button', { type: 'button', 'aria-current': on === k ? 'page' : 'false', onclick: guard(async () => { await go(); window.scrollTo(0, 0); }) }, name)));
+  const names = tabs.map(x => x[1]).join('|');
+  if (bar.dataset.names !== names) { bar.dataset.names = names; bar.replaceChildren(...tabs.map(([k, name, go]) => h('button', { type: 'button', 'data-k': k, onpointerenter: () => ahead(k), onfocus: () => ahead(k), onclick: guard(async () => { const at = trip; await go(); if (trip <= at + 2) window.scrollTo(0, 0); }) }, name))); }
+  mark(on);
   return null;
 }
 const back = (label, fn) => h('button.back', { type: 'button', onclick: guard(fn) }, label);
@@ -147,17 +164,22 @@ const changes = (was, now) => { const plus = [...now].filter(x => !was.has(x)), 
 const signed = c => [c.plus.length && '+' + c.plus.length, c.minus.length && '−' + c.minus.length].filter(Boolean).join(', ');
 
 const day = d => d ? new Date(d).toLocaleString(LANG, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+const worksState = () => kept.list = kept.list || { tab: null, q: '', group: '', teacher: '', n: PAGE };
+const worksAsk = () => { const st = worksState(); return { p_tab: st.tab, p_group: st.group || null, p_teacher: st.teacher || null, p_find: st.q, p_limit: st.n }; };
 async function list(msg) {
   let teams, crew = [], d;
-  const st = kept.list = kept.list || { tab: null, q: '', group: '', teacher: '', n: PAGE };
-  const load = () => rpc('t_works', { p_tab: st.tab, p_group: st.group || null, p_teacher: st.teacher || null, p_find: st.q, p_limit: st.n });
+  const st = worksState();
+  const load = () => rpc('t_works', worksAsk()), late = enter('list');
   try {
+    // Фільтр за групою спершу звіряємо зі списком груп, без нього просимо все одразу.
+    const first = st.group || st.teacher ? null : load().catch(() => null);
     [me, teams] = await Promise.all([rpc('t_me'), rpc('t_groups')]);
     if (!teams.some(g => g.id === st.group)) st.group = '';
     if (me.is_admin && teams.length > 1) crew = (await rpc('t_students')).filter(p => p.is_teacher);
     if (!crew.some(p => p.id === st.teacher)) st.teacher = '';
-    d = await load();
-  } catch (e) { return isCode(e, 'not_teacher') ? location.replace('./') : login(oops(e)); }
+    d = first && await first || await load();
+    if (late()) return;
+  } catch (e) { return late() ? null : isCode(e, 'not_teacher') ? location.replace('./') : login(oops(e)); }
   document.getElementById('logout').hidden = false;
   const row = a => h('article.item',
     h('div.whom', h('b', nameOf(a)), h('small', a.email), a.groups.length > 0 && h('small', a.groups.join(', '))),
@@ -187,8 +209,10 @@ async function list(msg) {
 }
 
 async function work(id) {
+  const late = enter('list');
   let d;
-  try { d = await rpc('t_attempt', { p_attempt: id }); } catch (e) { return show(nav('list'), h('p.notice', oops(e))); }
+  try { d = await rpc('t_attempt', { p_attempt: id }); } catch (e) { return late() ? null : show(nav('list'), h('p.notice', oops(e))); }
+  if (late()) return;
   const g = d.grade || { escrita: {}, oral: {}, escrita_comment: '', oral_comment: '' };
   const S = d.sections, live = d.scores;
   const grade = { escrita: { ...g.escrita }, oral: { ...g.oral } };
@@ -397,18 +421,22 @@ const fullExam = () => {
   return listTracks(c);
 };
 
+const lacking = new Map(); // що відомо про готовність матеріалів з минулого разу
 async function tests() {
+  const late = enter('tests');
   let rows;
-  try { rows = await rpc('t_library'); } catch (e) { return show(nav('tests'), h('p.notice', oops(e))); }
-  const lacking = new Map(), cells = new Map();
+  try { rows = await rpc('t_library'); } catch (e) { return late() ? null : show(nav('tests'), h('p.notice', oops(e))); }
+  if (late()) return;
+  const cells = new Map(), seenNow = new Set();
   const fill = t => { const c = cells.get(t.id), lack = lacking.get(t.id); if (c && lack !== undefined) c.replaceChildren(h('span', h('span.state' + (lack ? '' : '.published'), lack ? T('не готово') : T('готово'))), ...(lack ? [h('small', T('Бракує: ') + lack)] : [])); };
   // Чи все заповнено, видно лише з повного вмісту: беремо його для рядків на екрані.
   const check = async some => {
     some.forEach(fill);
-    const ids = some.filter(t => !lacking.has(t.id)).map(t => t.id); if (!ids.length) return;
+    const ids = some.filter(t => !seenNow.has(t.id)).map(t => t.id); if (!ids.length) return;
+    ids.forEach(x => seenNow.add(x));
     try { (await rpc('t_tests', { p_ids: ids })).forEach(t => { lacking.set(t.id, allLacks(material(t))); fill(t); }); } catch (e) { /* список працює й без цієї позначки */ }
   };
-  const row = t => { const cell = h('div.what'); cells.set(t.id, cell); return h('article.item.stuff', h('div.whom', t.is_hidden ? h('b', t.title) : h('button.name', { type: 'button', onclick: () => edit(t.id) }, t.title), h('small', KINDS[t.kind] + (t.author ? ', ' + t.author : ''))), cell,
+  const row = t => { const cell = h('div.what', h('small', T('Завантажую…'))); cells.set(t.id, cell); return h('article.item.stuff', h('div.whom', t.is_hidden ? h('b', t.title) : h('button.name', { type: 'button', onclick: () => edit(t.id) }, t.title), h('small', KINDS[t.kind] + (t.author ? ', ' + t.author : ''))), cell,
     h('div.what', h('span', t.given ? T('Дано людям: ') + t.given : T('Нікому не дано')), t.is_open && h('small', T('відкрито за кодом'))),
     t.is_hidden ? h('div.does', act(T('Повернути'), async () => { await rpc('t_hide_test', { p_test: t.id, p_on: false }); await tests(); toast(T('Повернуто: ') + t.title); }, '.ghost'))
       : h('div.does', h('button.btn.small.ghost', { type: 'button', onclick: () => edit(t.id) }, T('Редагувати')), h('button.btn.small.ghost', { type: 'button', onclick: () => edit(t.id, 'who') }, T('Дати учням')),
@@ -504,10 +532,12 @@ function parseQuestions(raw) {
 
 // Один матеріал: його вміст таким, як його бачить учень, і кому його дано.
 async function edit(id, part) {
+  const late = enter('tests');
   let row, people, groups, had;
   const audience = () => Promise.all([rpc('t_students'), rpc('t_groups'), rpc('t_given', { p_test: id })]).then(([p, g, a]) => { people = p; groups = inOrder(g); had = new Map(a.map(x => [x.user, x])); });
   try { [[row]] = await Promise.all([rpc('t_tests', { p_ids: [id] }), audience()]); }
-  catch (e) { return show(nav('tests'), h('p.notice', oops(e))); }
+  catch (e) { return late() ? null : show(nav('tests'), h('p.notice', oops(e))); }
+  if (late()) return;
   const m = material(row), gaps = new Map();
   const started = row.started; // рахуємо всіх, а не лише учнів своїх груп
   const free = m.kind === 'task' && !started; // будову можна міняти, поки ніхто не почав
@@ -853,8 +883,10 @@ async function edit(id, part) {
 // ---------- групи ----------
 const inOrder = teams => teams.sort((a, b) => a.name.localeCompare(b.name, LANG, { numeric: true }));
 async function groups() {
+  const late = enter('groups');
   let everyone, teams;
-  try { [me, everyone, teams] = await Promise.all([rpc('t_me'), rpc('t_students'), rpc('t_groups')]); } catch (e) { return show(nav('groups'), h('p.notice', oops(e))); }
+  try { [me, everyone, teams] = await Promise.all([rpc('t_me'), rpc('t_students'), rpc('t_groups')]); } catch (e) { return late() ? null : show(nav('groups'), h('p.notice', oops(e))); }
+  if (late()) return;
   const by = new Map(everyone.map(p => [p.id, p])), admin = me.is_admin, teachers = everyone.filter(p => p.is_teacher);
   const waits = g => g.members.reduce((n, u) => n + (by.has(u) ? by.get(u).waiting : 0), 0);
   const lead = g => g.teacher && by.has(g.teacher) ? nameOf(by.get(g.teacher)) : '';
@@ -868,8 +900,10 @@ async function groups() {
 }
 // Одна група. Усі зміни лишаються чернеткою, доки не натиснуто «Зберегти».
 async function group(id) {
+  const late = enter('groups');
   let everyone, teams, library;
-  try { [everyone, teams, library] = await Promise.all([rpc('t_students'), rpc('t_groups'), rpc('t_library').then(x => x.filter(t => !t.is_hidden))]); } catch (e) { return show(nav('groups'), h('p.notice', oops(e))); }
+  try { [everyone, teams, library] = await Promise.all([rpc('t_students'), rpc('t_groups'), rpc('t_library').then(x => x.filter(t => !t.is_hidden))]); } catch (e) { return late() ? null : show(nav('groups'), h('p.notice', oops(e))); }
+  if (late()) return;
   const g = id ? teams.find(x => x.id === id) : { name: '', teacher: null, members: [], tests: [] };
   if (!g) return groups();
   const admin = me.is_admin, teachers = everyone.filter(p => p.is_teacher), known = new Set(library.map(t => t.id));
@@ -909,8 +943,10 @@ async function group(id) {
 // ---------- люди ----------
 const opened = new Set(); // чиї рядки розгорнуто, щоб після дії вони не згорталися
 async function people() {
+  const late = enter('people');
   let everyone, teams, library;
-  try { [me, everyone, teams, library] = await Promise.all([rpc('t_me'), rpc('t_students'), rpc('t_groups'), rpc('t_library').then(x => x.filter(t => !t.is_hidden))]); } catch (e) { return show(nav('people'), h('p.notice', oops(e))); }
+  try { [me, everyone, teams, library] = await Promise.all([rpc('t_me'), rpc('t_students'), rpc('t_groups'), rpc('t_library').then(x => x.filter(t => !t.is_hidden))]); } catch (e) { return late() ? null : show(nav('people'), h('p.notice', oops(e))); }
+  if (late()) return;
   inOrder(teams);
   const admin = me.is_admin, of = new Map(everyone.map(p => [p.id, []])), isStudent = p => !p.is_teacher;
   teams.forEach(g => g.members.forEach(u => of.has(u) && of.get(u).push(g)));
@@ -960,24 +996,26 @@ const money = n => Number(n).toLocaleString(LANG, { maximumFractionDigits: 2 }) 
 // Дата без часу: опівдні, щоб часовий пояс не зсунув її на сусідній день.
 const date = d => new Date(d + 'T12:00').toLocaleDateString(LANG, { day: 'numeric', month: 'long', year: 'numeric' });
 async function pays() {
+  const late = enter('pays');
   let everyone, teams, data, bot;
-  try { [me, everyone, teams, data, bot] = await Promise.all([rpc('t_me'), rpc('t_students'), rpc('t_groups'), rpc('t_payments'), rpc('t_tg_state')]); } catch (e) { return show(nav('pays'), h('p.notice', oops(e))); }
+  try { [me, everyone, teams, data, bot] = await Promise.all([rpc('t_me'), rpc('t_students'), rpc('t_groups'), rpc('t_payments'), rpc('t_tg_state')]); } catch (e) { return late() ? null : show(nav('pays'), h('p.notice', oops(e))); }
+  if (late()) return;
   inOrder(teams);
-  const by = new Map(everyone.map(p => [p.id, p])), group = new Map(teams.map(g => [g.id, g.name])), rows = data.rows, late = y => !y.paid && y.due < data.today;
+  const by = new Map(everyone.map(p => [p.id, p])), group = new Map(teams.map(g => [g.id, g.name])), rows = data.rows, overdue = y => !y.paid && y.due < data.today;
   const who = y => by.has(y.user) ? nameOf(by.get(y.user)) : T('видалений учень'), total = list => money(list.reduce((n, y) => n + Number(y.amount), 0));
   const done = async msg => { const y = scrollY; await pays(); scrollTo(0, y); toast(msg); };
   const pay = async (y, on) => { await rpc('t_pay', { p_ids: [y.id], p_on: on }); await done(who(y) + ': ' + (on ? T('оплату відмічено') : T('оплату знято'))); };
   const row = y => h('article.item.team.pay', h('div.whom', h('b', who(y)), h('small', [y.title, group.get(y.group)].filter(Boolean).join(' · '))), h('span', h('b', money(y.amount))),
-    h('span', y.paid ? h('span.state.published', T('оплачено ') + date(y.paid)) : h('span.state' + (late(y) ? '.gone' : '.none'), (late(y) ? T('прострочено, термін ') : T('до ')) + date(y.due))),
+    h('span', y.paid ? h('span.state.published', T('оплачено ') + date(y.paid)) : h('span.state' + (overdue(y) ? '.gone' : '.none'), (overdue(y) ? T('прострочено, термін ') : T('до ')) + date(y.due))),
     y.paid ? danger(T('Зняти оплату'), T('Позначити як неоплачене?'), () => pay(y, false))
       : h('span.act', act(T('Оплачено'), () => pay(y, true)), danger(T('Видалити'), T('Видалити цю частину?'), async () => { await rpc('t_delete_payment', { p_id: y.id }); await done(T('Частину видалено')); })));
   const has = new Set(rows.map(y => y.user)), bare = new Set(teams.flatMap(g => g.members).filter(u => by.has(u) && !by.get(u).is_teacher && !has.has(u)));
   const open = rows.filter(y => !y.paid), stat = (label, list) => h('div', h('dt', label), h('dd', total(list)));
   show(nav('pays'), h('div.part-head', h('h1', T('Оплати')), h('button.btn.small', { type: 'button', onclick: () => payPlan() }, T('Додати графік оплат'))),
-    rows.length > 0 && h('dl.points.big', stat(T('Оплачено'), rows.filter(y => y.paid)), stat(T('Прострочено'), open.filter(late)), stat(T('Ще попереду'), open.filter(y => !late(y)))),
+    rows.length > 0 && h('dl.points.big', stat(T('Оплачено'), rows.filter(y => y.paid)), stat(T('Прострочено'), open.filter(overdue)), stat(T('Ще попереду'), open.filter(y => !overdue(y)))),
     bare.size > 0 && h('p.notice', T('Учнів у групах без графіка оплат: ') + bare.size + '. ', h('button.linkbtn', { type: 'button', onclick: () => payPlan(bare) }, T('Додати їм графік'))),
     rows.length > 0 && listing('pays', rows, { row, hint: T('Знайти учня чи пакет'), find: y => who(y) + ' ' + (by.has(y.user) ? by.get(y.user).email : '') + ' ' + y.title,
-      tabs: [['late', T('Прострочено'), late], ['next', T('Ще попереду'), y => !y.paid && !late(y)], ['paid', T('Оплачено'), y => !!y.paid], ['all', T('Усі'), () => true]],
+      tabs: [['late', T('Прострочено'), overdue], ['next', T('Ще попереду'), y => !y.paid && !overdue(y)], ['paid', T('Оплачено'), y => !!y.paid], ['all', T('Усі'), () => true]],
       filters: [{ key: 'group', label: T('Група'), list: teams.map(g => [g.id, g.name]), is: (y, v) => y.group === v }] }),
     !rows.length && h('div.empty', h('h2', T('Оплат ще немає')), h('p', T('Додайте учням графік: пакет, суму й терміни. Коли прийде переказ, відмітьте його тут або в Telegram.'))),
     telegram(bot));
@@ -994,8 +1032,10 @@ function telegram(bot) {
 }
 // Новий графік: кому, який пакет, скільки частин. Записується лише кнопкою внизу.
 async function payPlan(who) {
+  const late = enter('pays');
   let everyone, teams, data;
-  try { [everyone, teams, data] = await Promise.all([rpc('t_students'), rpc('t_groups'), rpc('t_payments')]); } catch (e) { return show(nav('pays'), h('p.notice', oops(e))); }
+  try { [everyone, teams, data] = await Promise.all([rpc('t_students'), rpc('t_groups'), rpc('t_payments')]); } catch (e) { return late() ? null : show(nav('pays'), h('p.notice', oops(e))); }
+  if (late()) return;
   inOrder(teams);
   const now = new Set(who), plan = { group: '', name: PLANS[0][0], sum: PLANS[0][1], parts: [] }, has = new Set(data.rows.map(y => y.user));
   const students = everyone.filter(p => !p.is_teacher), people = h('div'), parts = h('div.pay-parts'), note = h('p.unsaved', { role: 'status' });
@@ -1033,7 +1073,7 @@ async function payPlan(who) {
   if (!sb) return show(h('p.notice', T('Supabase ще не підключено: заповніть config.js.')));
   const out = document.getElementById('logout');
   out.textContent = T('Вийти');
-  out.onclick = guard(async () => { await sb.auth.signOut(); me = null; Object.keys(kept).forEach(k => delete kept[k]); out.hidden = true; login(); });
+  out.onclick = guard(async () => { await sb.auth.signOut(); me = null; forget(); lacking.clear(); Object.keys(kept).forEach(k => delete kept[k]); out.hidden = true; login(); });
   const { data } = await sb.auth.getSession();
   if (!data.session) return login();
   const go = { tests, groups, people, pays }[cameBack];

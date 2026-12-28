@@ -43,6 +43,21 @@ async function rpc(name, args) {
   if (error) throw error;
   return data;
 }
+// Пам'ять читань: { назва: скільки мс відповідь ще свіжа }. Будь-який запит не з цього списку щось змінює, тому стирає її.
+function remembering(reads) {
+  const held = new Map(), ask = rpc;
+  rpc = async (name, args) => {
+    if (!(name in reads)) { held.clear(); try { return await ask(name, args); } finally { held.clear(); } }
+    if (!reads[name]) return ask(name, args);
+    const key = name + JSON.stringify(args || {}), had = held.get(key);
+    if (had && Date.now() - had.at < reads[name]) return structuredClone(await had.data);
+    const mine = { at: Date.now(), data: ask(name, args) };
+    held.set(key, mine);
+    // Копія, бо сторінки сортують і доповнюють отримане.
+    try { return structuredClone(await mine.data); } catch (e) { if (held.get(key) === mine) held.delete(key); throw e; }
+  };
+  return () => held.clear();
+}
 const isCode = (e, code) => String(e && e.message || '').includes(code);
 // Відмову бази повторювати марно, обрив зв'язку варто.
 const isRefusal = e => ['section_closed', 'section_not_started', 'attempt_not_found', 'not_signed_in', 'bad_answers'].some(c => isCode(e, c));
