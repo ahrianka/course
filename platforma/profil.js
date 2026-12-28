@@ -21,6 +21,9 @@ function saver(fields, label, save) {
 }
 const secret = (label, name, fresh) => field(label, { name, type: 'password', required: true, minlength: fresh ? 8 : null, autocomplete: fresh ? 'new-password' : 'current-password' });
 
+// Зміна згоди на cookies (../analytics.js). Без скрипта кнопки просто немає.
+const cookieButton = () => { try { return window.siteAnalytics.settingsButton('btn small ghost cookie-choice'); } catch (e) { return false; } };
+
 async function profile() {
   let d, user;
   try { [d, user] = await Promise.all([rpc('my_profile'), sb.auth.getUser().then(must).then(x => x.user)]); }
@@ -69,7 +72,8 @@ async function profile() {
             await sb.auth.signOut({ scope: 'others' });
             return T('Hasło zmienione. Na innych urządzeniach trzeba zalogować się ponownie.');
           }),
-          form([], T('Wyloguj inne urządzenia'), async () => { must(await sb.auth.signOut({ scope: 'others' })); others.textContent = T('Inne urządzenia są wylogowane.'); }, oops), others))));
+          form([], T('Wyloguj inne urządzenia'), async () => { must(await sb.auth.signOut({ scope: 'others' })); others.textContent = T('Inne urządzenia są wylogowane.'); }, oops), others),
+        cookieButton())));
   app.querySelectorAll('.stack form:not(:has(label)) .btn').forEach(b => b.classList.add('ghost', 'small'));
 }
 const others = h('p.saved', { role: 'status' });

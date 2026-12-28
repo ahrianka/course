@@ -29,6 +29,18 @@ const oops = e => isCode(e, 'bad_code') ? T('Ten kod nie pasuje. Sprawdź go w w
   : isCode(e, 'rate limit') || isCode(e, 'security purposes') ? T('Za dużo prób. Odczekaj chwilę i spróbuj ponownie.')
   : T('Coś poszło nie tak. Sprawdź internet i spróbuj ponownie.');
 
+// ---------- аналітика ----------
+// Події для Google Analytics, лише після згоди на cookies (../analytics.js). Без імен, пошт, номерів, назв, відповідей і балів.
+// Нічого не робить, коли скрипт заблоковано або викладач дивиться очима учня, і ніколи не заважає тесту.
+const measured = () => !asStudent && !rehearsing && typeof window.siteAnalytics === 'object';
+function stats(name, params) { try { if (measured()) window.trackEvent(name, params); } catch (e) { /* тест важливіший */ } }
+function statsReady() { try { if (measured()) window.siteAnalytics.ready(); } catch (e) { /* тест важливіший */ } }
+const cookieButton = () => { try { return measured() && window.siteAnalytics.settingsButton('linkbtn'); } catch (e) { return false; } };
+const why = e => isCode(e, 'Invalid login') ? 'bad_login' : isCode(e, 'already registered') ? 'taken' : isCode(e, 'Password should') || isCode(e, 'weak') ? 'weak_password'
+  : isCode(e, 'rate limit') || isCode(e, 'security purposes') ? 'rate_limit' : 'other';
+let arrival = ''; // вхід рахуємо на головній, коли вже ясно, що це учень
+let finishedIn = 0; // спроба, у якій щойно завершено частину
+
 // ---------- вхід ----------
 const PAGE = location.href.split(/[?#]/)[0];
 // Викладач потрапляє в панель. Адреса з ?uczen показує йому кабінет очима учня.
@@ -38,7 +50,7 @@ onLang.where = () => opened0;
 // Логотип веде на головний екран людини: гостя на сайт курсу, учня до його завдань, викладача в панель.
 const brandTo = href => { document.querySelector('.brand').href = href; };
 function auth(mode, note) {
-  opened0 = mode; brandTo('../');
+  opened0 = mode; brandTo('../'); statsReady();
   const signup = mode === 'signup';
   show(h('section.auth', h('h1', signup ? T('Załóż konto') : T('Zaloguj się')), note && h('p.notice', note),
     h('p.soft', signup ? T('Konto jest potrzebne, żeby zapisać Twoje odpowiedzi i pokazać wynik.') : T('Tu rozwiązujesz test i sprawdzasz wynik.')),
@@ -53,14 +65,15 @@ function auth(mode, note) {
         ? await sb.auth.signUp({ email, password, options: { data: { full_name: f.get('name').trim() }, emailRedirectTo: PAGE } })
         : await sb.auth.signInWithPassword({ email, password });
       if (error && isCode(error, 'not confirmed')) return confirmEmail(email, T('To konto czeka na potwierdzenie adresu e-mail.'));
-      if (error) throw error;
       // Для вже зайнятої адреси Supabase не дає помилки, а повертає користувача без способів входу.
-      if (signup && data.user && data.user.identities && !data.user.identities.length) throw new Error('already registered');
+      const failed = error || (signup && data.user && data.user.identities && !data.user.identities.length && new Error('already registered'));
+      if (failed) { stats(signup ? 'sign_up_error' : 'login_error', { error: why(failed) }); throw failed; }
+      if (signup) stats('sign_up'); else arrival = 'login';
       if (!data.session) return confirmEmail(email, T('Wysłaliśmy wiadomość na ') + email + '.');
       home();
     }, oops),
     h('button.linkbtn', { type: 'button', onclick: () => auth(signup ? 'login' : 'signup') }, signup ? T('Mam już konto') : T('Zarejestruj się')),
-    !signup && h('button.linkbtn', { type: 'button', onclick: () => forgot() }, T('Nie pamiętam hasła'))));
+    !signup && h('button.linkbtn', { type: 'button', onclick: () => forgot() }, T('Nie pamiętam hasła')), cookieButton()));
 }
 function confirmEmail(email, text) {
   show(h('section.auth', h('h1', T('Potwierdź e-mail')), h('p', text + T(' Kliknij link w wiadomości, a wrócisz tutaj i zaczniesz.')),
@@ -78,6 +91,7 @@ function forgot(note) {
     form([field(T('E-mail'), { name: 'email', type: 'email', required: true, autocomplete: 'email' })], T('Wyślij link'), async f => {
       const { error } = await sb.auth.resetPasswordForEmail(f.get('email').trim(), { redirectTo: PAGE });
       if (error) throw error;
+      stats('password_reset');
       show(h('section.auth', h('h1', T('Sprawdź pocztę')), h('p', T('Jeśli mamy konto z tym adresem, link do zmiany hasła jest już w drodze. Zajrzyj też do spamu.')),
         h('button.linkbtn', { type: 'button', onclick: () => auth('login') }, T('Wróć do logowania'))));
     }, oops), h('button.linkbtn', { type: 'button', onclick: () => auth('login') }, T('Wróć do logowania'))));
@@ -101,7 +115,10 @@ async function home(note) {
   catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Spróbuj ponownie'))); }
   if (d.is_teacher && !asStudent) return location.replace('panel.html');
   if (d.is_teacher) return studentView(new URLSearchParams(location.search).get('uczen'));
-  brandTo('./');
+  brandTo('./'); statsReady();
+  if (arrival) { stats(arrival); arrival = ''; }
+  if (finishedIn && d.tests.some(t => t.attempt && t.attempt.id === finishedIn && t.attempt.status === 'submitted')) stats('test_submitted');
+  finishedIn = 0;
   const offset = Date.parse(d.now) - Date.now();
   const files = d.tests.filter(t => t.kind === 'material'), exams = d.tests.filter(t => t.kind !== 'material'), is = (t, x) => t.attempt && t.attempt.status === x;
   const waiting = exams.filter(t => is(t, 'submitted')), ready = exams.filter(t => is(t, 'published')), todo = exams.filter(t => !waiting.includes(t) && !ready.includes(t));
@@ -120,7 +137,7 @@ function testCard(t, offset) {
     parts.length > 0 && h('p', T('Części: ') + parts.map(s => NAMES[s].toLowerCase()).join(', ') + T('. Każda ma osobny czas, a przerwę możesz zrobić między częściami. Zegar rusza, gdy otworzysz część, i nie da się go zatrzymać.')),
     parts.length > 0 && h('p', T('Złe odpowiedzi nie odejmują punktów, więc odpowiedz na wszystko.')),
     form([field(T('Kod dostępu od lektorki'), { name: 'code', type: 'text', required: true, autocomplete: 'off', autocapitalize: 'characters' })], T('Otwórz'),
-      async f => { await rpc('start_attempt', { p_test: t.id, p_code: f.get('code') }); home(); }, oops));
+      async f => { await rpc('start_attempt', { p_test: t.id, p_code: f.get('code') }); stats('test_start'); home(); }, oops));
   if (a.status === 'published') return h('article.item', h('div.whom', h('b', t.title)),
     h('button.btn.small.ghost', { onclick: () => result(a.id) }, T('Zobacz wynik')));
   if (a.status === 'submitted') return h('article.item', h('div.whom', h('b', t.title), h('small', T('Punkty zobaczysz tutaj, gdy lektorka skończy sprawdzać.'))));
@@ -139,7 +156,7 @@ function confirmStart(id, s, part) {
   show(h('section.card.narrow', h('h1', NAMES[s]), h('p', ABOUT[s](part) + '.'),
     h('p', T('Czas: ') + part.minutes + T(' min. Zegar rusza od razu i liczy czas także po zamknięciu strony. Odpowiedzi zapisują się same.')),
     (s === 'oral' || (part.tracks || []).length > 0) && soundCheck(s === 'oral'),
-    h('div.cta', h('button.btn', { onclick: ev => { ev.target.disabled = true; open(id, s); } }, T('Zaczynam')), h('button.btn.ghost', { onclick: () => home() }, T('Jeszcze nie')))));
+    h('div.cta', h('button.btn', { onclick: ev => { ev.target.disabled = true; open(id, s, true); } }, T('Zaczynam')), h('button.btn.ghost', { onclick: () => home() }, T('Jeszcze nie')))));
 }
 // Без обробки для дзвінків: шумозаглушення й придушення луни з'їдають тихі звуки, а за записом оцінюють вимову.
 async function microphone() {
@@ -213,6 +230,7 @@ async function material(id) {
   let m;
   try { m = await rpc('open_material', { p_attempt: id }); } catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Wróć'))); }
   if (!m) return home();
+  stats('material_open');
   show(h('button.back', { onclick: () => home() }, T('Wróć do zadań')), h('h1', m.title), m.blocks.map(b => b.t === 'text'
     ? h('article.reading', b.title && h('h3', b.title), b.p.map(x => h('p', x)))
     : b.t === 'link' ? isLink(b.url) && h('p.attach', h('a', { href: b.url, target: '_blank', rel: 'noopener noreferrer' }, b.title || b.url))
@@ -221,10 +239,11 @@ async function material(id) {
 }
 
 // ---------- частина тесту ----------
-async function open(id, s) {
+async function open(id, s, fresh) {
   let d;
   try { d = await rpc('start_section', { p_attempt: id, p_section: s }); }
   catch (e) { show(h('section.card.narrow', h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Wróć')))); return; }
+  if (fresh) stats('test_part_start', { part: s });
   const offset = Date.parse(d.now) - Date.now(), end = Date.parse(d.deadline);
   const left = () => (end - Date.now() - offset) / 1000;
   const S = { id, s, left, test: d.test, c: d.content, answers: d.answers, plays: d.plays, busy: false, stop: [] };
@@ -250,6 +269,7 @@ async function open(id, s) {
   S.close = async () => {
     closed = true; clearTimeout(timer); if (sending) await sending;
     await rpc('finish_section', { p_attempt: id, p_section: s, p_answers: S.answers });
+    stats('test_part_done', { part: s, timeout: S.timeout ? 'yes' : 'no' }); finishedIn = id;
     cleanup();
   };
   const cleanup = () => { closed = true; clearInterval(tick); clearTimeout(timer); S.stop.forEach(f => f()); leave = () => true; window.onbeforeunload = null; document.body.classList.remove('exam'); };
@@ -271,6 +291,7 @@ async function open(id, s) {
     send(true);
   }
   async function send(auto) {
+    S.timeout = !!auto;
     S.stop.forEach(f => f());
     show(h('section.card.narrow', h('h1', auto ? T('Czas minął') : T('Zapisuję')), h('p', T('Wysyłam odpowiedzi…'))));
     try { await S.close(); home(); }
@@ -575,6 +596,7 @@ async function result(id) {
   let r;
   try { r = await rpc('get_result', { p_attempt: id }); } catch (e) { return show(h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Wróć'))); }
   if (!r) return home();
+  stats('result_view');
   const x = r.scores, parts = SECTIONS.filter(s => r.parts.includes(s)), sum = (a, b) => +(x[a].points + x[b].points).toFixed(2);
   const group = (name, v) => h('div.group', h('p', name), h('p', h('b', pts(v)), ' / 50'), h('div.meter.pass' + (v >= 30 ? '.ok' : ''), h('i', { style: 'width:' + v * 2 + '%' })), h('p.soft', v >= 30 ? T('Powyżej progu 30 punktów') : T('Do progu brakuje ') + pts(+(30 - v).toFixed(2)) + T(' pkt')));
   const rubric = s => h('ul.rubric', CRITERIA[s].map((c, i) => h('li', h('span', c), h('b', x[s].rubric['c' + (i + 1)] + ' / 3'))));
@@ -628,5 +650,6 @@ async function result(id) {
   const type = arrived.get('type');
   if (type === 'email_change') return location.replace('profil.html#mail');
   if (type === 'recovery' || type === 'invite' || cameBack === 'pass') return newPassword();
+  if (type === 'signup') arrival = 'email_confirmed';
   home(type === 'signup' && T('E-mail potwierdzony. Konto jest gotowe.'));
 })();

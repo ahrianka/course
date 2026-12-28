@@ -450,3 +450,7 @@ a.btn{text-decoration:none}
 @media (max-width:899px){.panel .top .wrap{flex-wrap:wrap;gap:0 16px;padding-top:6px}.panel .mainnav{order:3;width:100%;margin:0 -8px}.panel .mainnav button{min-height:46px}}
 @media (max-width:699px){.panel .mainnav{margin:0 -3px}}
 @media (max-width:699px){.item.head+.item{border-top:0}}
+
+/* Вікно згоди на cookies: ніколи поверх тесту */
+.exam .consent-box{display:none}
+.cookie-choice{justify-self:start}

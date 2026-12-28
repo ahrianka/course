@@ -56,9 +56,15 @@
     return section ? section.id : 'page';
   }
 
-  /* Analytics event; does nothing without consent (see analytics.js) */
+  /* Analytics event; without consent it does nothing and returns false (see analytics.js) */
   function track(name, params) {
-    if (window.trackEvent) window.trackEvent(name, params);
+    return window.trackEvent ? window.trackEvent(name, params) : false;
+  }
+
+  /* The same, at most once per page view. If consent comes later, the event can still be sent then. */
+  var sent = {};
+  function trackOnce(key, name, params) {
+    if (!sent[key]) sent[key] = track(name, params);
   }
 
   function getLocalTimestamp() {
@@ -232,6 +238,7 @@
 
   var state = { view: 'quiz', i: 0, answers: [], score: null, level: null };
   var locked = false;
+  var testRun = { n: 1, at: 0 }; /* which attempt, and the last question answered in it */
 
   function el(tag, attrs, text) {
     var node = document.createElement(tag);
@@ -297,6 +304,9 @@
     if (locked) return;
     locked = true;
     state.answers[state.i] = idx;
+    testRun.at = state.i + 1;
+    trackOnce('start' + testRun.n, 'level_test_start');
+    trackOnce('q' + testRun.n + '-' + testRun.at, 'level_test_step', { question: testRun.at });
     group.querySelectorAll('.opt').forEach(function (opt) { opt.setAttribute('aria-pressed', 'false'); });
     btn.setAttribute('aria-pressed', 'true');
     gap.textContent = QUESTIONS[state.i].o[idx];
@@ -393,6 +403,8 @@
 
   function restart() {
     state = { view: 'quiz', i: 0, answers: [], score: null, level: null };
+    testRun = { n: testRun.n + 1, at: 0 };
+    track('level_test_restart');
     if (testNote) testNote.hidden = true;
     renderQuiz(true);
     keepCardInView();
@@ -448,15 +460,17 @@
     var label = button.textContent;
     error.textContent = '';
 
-    if (!name.value.trim()) { error.textContent = 'Wpisz imię.'; name.focus(); return; }
+    if (!name.value.trim()) { error.textContent = 'Wpisz imię.'; name.focus(); track('lead_form_error', { error: 'name' }); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim())) {
       error.textContent = 'Wpisz poprawny adres e-mail, na przykład anna@example.com.';
       email.focus();
+      track('lead_form_error', { error: 'email' });
       return;
     }
     if (!consent.checked) {
       error.textContent = 'Zaznacz zgodę, żebyśmy mogli się z Tobą skontaktować.';
       consent.focus();
+      track('lead_form_error', { error: 'consent' });
       return;
     }
     /* Honeypot filled in: a bot. Pretend it worked and send nothing. */
@@ -484,17 +498,20 @@
     button.textContent = 'Wysyłanie...';
     try {
       await sendLead(payload);
-      track('generate_lead', { plan: payload.plan, source: payload.source });
+      track('generate_lead', { plan: payload.plan, source: payload.source, level: payload.level, score: tested ? state.score : undefined });
       renderDone(payload.email, false);
     } catch (err) {
       button.disabled = false;
       button.textContent = label;
+      track('lead_form_error', { error: 'send' });
       error.textContent = 'Nie udało się wysłać zgłoszenia. Sprawdź połączenie z internetem i spróbuj ponownie.';
     }
   }
 
   if (leadForm && planSelect) {
     leadForm.addEventListener('submit', onSubmit);
+    leadForm.addEventListener('input', function () { trackOnce('form', 'lead_form_start', { source: leadSource }); });
+    planSelect.addEventListener('change', function () { track('plan_change', { plan: planSelect.value }); });
 
     /* Phone: digits, plus sign and spaces only */
     document.getElementById('lead-phone').addEventListener('input', function () {
@@ -512,5 +529,67 @@
       });
     });
   }
+
+
+  /* ============================================
+     ANALYTICS — what people read, open and click
+     ============================================ */
+  document.addEventListener('click', function (e) {
+    var link = e.target.closest && e.target.closest('a[href]');
+    if (!link) return;
+    var href = link.getAttribute('href');
+    var social = /(facebook|instagram|tiktok)\.com/.exec(href);
+    if (social) track('social_click', { network: social[1] });
+    else if (href.indexOf('mailto:') === 0) track('email_click');
+    else if (href.indexOf('platforma') === 0) track('login_click', { source: resolveSource(link) });
+    else if (link.closest('.menu')) track('menu_click', { section: href.slice(1) });
+    else if (href === '#sprawdz-poziom') track('level_test_click', { source: resolveSource(link) });
+  });
+
+  /* Which question was opened (closing one is not counted) */
+  var faq = document.querySelector('.faq');
+  if (faq) {
+    faq.addEventListener('click', function (e) {
+      var summary = e.target.closest('summary');
+      if (summary && !summary.parentNode.open) track('faq_open', { faq: summary.textContent.slice(0, 100) });
+    });
+  }
+
+  /* A section counts as seen after a second on screen */
+  if ('IntersectionObserver' in window) {
+    var onScreen = {};
+    var seeSection = function (id) {
+      if (onScreen[id]) trackOnce('see-' + id, 'section_view', { section: id });
+    };
+    var sectionObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        var id = entry.target.id;
+        clearTimeout(onScreen[id]);
+        onScreen[id] = entry.isIntersecting ? setTimeout(seeSection, 1000, id) : 0;
+      });
+    }, { rootMargin: '-35% 0px -35% 0px' });
+    document.querySelectorAll('main section[id]').forEach(function (section) { sectionObserver.observe(section); });
+    /* Consent given: the section on screen right now has not been counted yet */
+    document.addEventListener('analytics:on', function () { Object.keys(onScreen).forEach(seeSection); });
+  }
+
+  /* How far down the page; 25, 50, 75 and 100 % */
+  var depthTimer = 0;
+  window.addEventListener('scroll', function () {
+    if (depthTimer) return;
+    depthTimer = setTimeout(function () {
+      depthTimer = 0;
+      var page = document.documentElement;
+      var percent = (window.scrollY + window.innerHeight) / page.scrollHeight * 100;
+      [25, 50, 75, 100].forEach(function (mark) {
+        if (percent >= mark - 1) trackOnce('depth' + mark, 'scroll_depth', { percent: mark });
+      });
+    }, 300);
+  }, { passive: true });
+
+  /* Left in the middle of the level test: the number is the last question answered */
+  window.addEventListener('pagehide', function () {
+    if (testRun.at && state.view === 'quiz') trackOnce('left' + testRun.n, 'level_test_abandon', { question: testRun.at });
+  });
 
 })();
