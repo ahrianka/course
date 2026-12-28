@@ -22,6 +22,8 @@
 - Реєстрація з підтвердженням пошти. Листи йдуть через власний SMTP, заданий у Supabase (Authentication → Emails), Site URL там само має бути `https://dogadamos.com/platforma/`. Польські тексти листів: `supabase/emails/`.
 - Викладача додає власник бази: `insert into public.teachers select id from auth.users where email = '...'`.
 - `supabase/functions/notify-result`: лист учневі після публікації результату, надсилає Brevo. Секрет функції: `BREVO_API_KEY`, за потреби `MAIL_FROM` і `SITE_URL`. Без ключа панель працює, але листів немає.
+- **Оплати.** `supabase/payments.sql`, розділ «Оплати» в панелі, бачить лише адміністратор. Один рядок це одна частина оплати, відмічається вручну після переказу.
+- **Telegram-бот.** `supabase/telegram.sql` і функція `supabase/functions/tg-bot` (`verify_jwt = false`, запити перевіряє сама). Щодня о 9:00 за Варшавою надсилає адміністраторам звіт (pg_cron), за командами показує учнів, оплати й заявки. Пошти й телефони в Telegram не йдуть. Секрет функції: `TELEGRAM_BOT_TOKEN`; після його зміни виконати в базі `select private.tg_call('setup');`. Чат підключає адміністратор одноразовим посиланням з панелі: Оплати → Підключити Telegram.
 - `.github/workflows/keepalive.yml`: кожні 6 годин звертається до бази, щоб безкоштовний проєкт не заснув. GitHub вимикає розклад після 60 днів без змін у репозиторії, тоді його треба ввімкнути в Actions.
 
 ## Як опублікувати
