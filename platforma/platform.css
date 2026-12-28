@@ -503,5 +503,5 @@ div.tries{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 .miss small{font-weight:400}.tally small{display:block;color:var(--soft);font-size:13px}
 .solved>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 20px;padding:12px 0;border-top:1px solid var(--line)}
 /* Вузькі телефони: логотип менший, щоб «Вийти» лишалося в межах екрана */
-@media (max-width:399px){.pf .brand img{width:118px}.top-side{gap:10px}}
+@media (max-width:399px){.pf .brand img{width:112px}.top-side,.panel .top-side{gap:8px}.pf .top .wrap{column-gap:8px}}
 @media (max-width:359px){.pf .brand img{width:96px}.top-side{gap:8px;font-size:13px}}
