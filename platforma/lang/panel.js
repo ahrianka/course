@@ -1,6 +1,18 @@
 // Панель польською й іспанською. Ключ це текст із panel.js, мова за замовчуванням українська. Нова мова це ще один такий словник.
 window.TEXTS = {
   pl: {
+    'Доступ відкрито': 'Dostęp otwarty',
+    'групи: ': 'grupy: ',
+    'Усі люди': 'Wszystkie osoby',
+    'Усі учні': 'Wszyscy uczniowie',
+    'Доступ ще закрито': 'Dostęp jest jeszcze zamknięty',
+    'Людина бачить лише повідомлення, що кабінет ще не відкрито.': 'Ta osoba widzi tylko informację, że panel ucznia nie jest jeszcze otwarty.',
+    'У новій групі людина одразу отримає все, що дано групі.': 'W nowej grupie ta osoba od razu dostanie wszystko, co ma grupa.',
+    'Людина ще не в групі.': 'Ta osoba nie jest jeszcze w grupie.',
+    'Веде групи': 'Prowadzi grupy',
+    'Поки жодної. Викладача призначають на сторінці групи.': 'Na razie żadnej. Lektora przypisuje się na stronie grupy.',
+    'Розпочате забрати не можна: робота й бали зберігаються.': 'Rozpoczętego zadania nie można odebrać: praca i punkty zostają.',
+    'Ще нічого не дано.': 'Nic jeszcze nie przydzielono.',
     'КБ': 'KB',
     'МБ': 'MB',
     'ГБ': 'GB',
@@ -470,6 +482,18 @@ window.TEXTS = {
     '»': '”'
   },
   es: {
+    'Доступ відкрито': 'Acceso abierto',
+    'групи: ': 'grupos: ',
+    'Усі люди': 'Todas las personas',
+    'Усі учні': 'Todos los estudiantes',
+    'Доступ ще закрито': 'El acceso aún está cerrado',
+    'Людина бачить лише повідомлення, що кабінет ще не відкрито.': 'Esta persona solo ve el aviso de que su espacio aún no está abierto.',
+    'У новій групі людина одразу отримає все, що дано групі.': 'Al entrar en un grupo, recibe enseguida todo lo que tiene el grupo.',
+    'Людина ще не в групі.': 'Esta persona aún no está en ningún grupo.',
+    'Веде групи': 'Grupos que lleva',
+    'Поки жодної. Викладача призначають на сторінці групи.': 'De momento ninguno. El profesor se asigna en la página del grupo.',
+    'Розпочате забрати не можна: робота й бали зберігаються.': 'Lo que ya se ha empezado no se puede quitar: el trabajo y los puntos se conservan.',
+    'Ще нічого не дано.': 'Todavía no hay nada asignado.',
     'КБ': 'KB',
     'МБ': 'MB',
     'ГБ': 'GB',

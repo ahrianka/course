@@ -722,6 +722,19 @@ begin
   perform public.t_assign(p_test, p_users_on, true);
 end $$;
 
+-- Групи й завдання однієї людини одним збереженням. Групи змінює лише адміністратор: це перевіряє t_group_member.
+create or replace function public.t_put_person(p_user uuid, p_groups_on uuid[], p_groups_off uuid[], p_tests_on text[], p_tests_off text[]) returns void
+language plpgsql security definer set search_path = '' as $$
+declare g uuid; x text;
+begin
+  perform private.require_teacher();
+  if not private.is_mine(p_user) then raise exception 'not_yours'; end if;
+  foreach g in array p_groups_off loop perform public.t_group_member(g, p_user, false); end loop;
+  foreach g in array p_groups_on loop perform public.t_group_member(g, p_user, true); end loop;
+  foreach x in array p_tests_off loop perform public.t_assign(x, array[p_user], false); end loop;
+  foreach x in array p_tests_on loop perform public.t_assign(x, array[p_user], true); end loop;
+end $$;
+
 drop function if exists public.t_attempts();
 -- Бібліотека матеріалів без текстів і ключів: для списків. Повний вміст дає t_tests для потрібних id.
 create or replace function public.t_library() returns jsonb
@@ -1041,7 +1054,7 @@ begin
     't_group_member(uuid,uuid,boolean)', 't_group_test(uuid,text,boolean)',
     't_me()', 't_set_teacher(uuid,boolean)', 't_set_access(uuid[],boolean)', 't_group_teacher(uuid,uuid)',
     't_storage()', 't_unused()', 't_set_plan(text)',
-    't_library()', 't_person(uuid)', 't_given(text)', 't_works(text,uuid,uuid,text,integer)', 't_put_group(uuid,text,uuid,uuid[],text[])', 't_give(text,uuid[],uuid[],uuid[],uuid[])'] loop
+    't_library()', 't_person(uuid)', 't_put_person(uuid,uuid[],uuid[],text[],text[])', 't_given(text)', 't_works(text,uuid,uuid,text,integer)', 't_put_group(uuid,text,uuid,uuid[],text[])', 't_give(text,uuid[],uuid[],uuid[],uuid[])'] loop
     execute format('revoke all on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;

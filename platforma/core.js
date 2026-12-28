@@ -110,3 +110,22 @@ document.querySelector('.top-side').prepend(h('select.lang', { 'aria-label': 'М
   try { localStorage.setItem('lang', ev.target.value); sessionStorage.setItem('where', onLang.where()); } catch (e) { /* сховище заборонене */ }
   location.reload();
 } }, Object.entries(LANGS).map(([k, [short, name]]) => h('option', { value: k, title: name, selected: k === LANG }, short))));
+
+// Плеєр запису голосу. Тихий запис підсилюємо під час відтворення, сам файл лишається незмінним.
+async function playback(blob, url) {
+  const a = h('audio', { controls: true, src: url });
+  // Chrome не пише тривалість у webm: стрибок у кінець змушує плеєр її порахувати.
+  a.onloadedmetadata = () => { if (a.duration === Infinity) { a.currentTime = 1e7; a.ontimeupdate = () => { a.ontimeupdate = null; a.currentTime = 0; }; } };
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext, x = (await new OfflineAudioContext(1, 16000, 16000).decodeAudioData(await blob.arrayBuffer())).getChannelData(0), loud = [];
+    for (let i = 0; i + 1600 <= x.length; i += 1600) { let s = 0; for (let k = i; k < i + 1600; k++) s += x[k] * x[k]; loud.push(Math.sqrt(s / 1600)); }
+    const level = loud.sort((p, q) => q - p)[Math.floor(loud.length / 10)] || 0, gain = Math.min(8, .16 / level);
+    if (level > .002 && gain > 1.3) a.addEventListener('play', () => {
+      const ctx = new Ctx(), g = ctx.createGain(), limit = ctx.createDynamicsCompressor();
+      g.gain.value = gain; limit.threshold.value = -6; limit.ratio.value = 20; limit.attack.value = .003;
+      ctx.createMediaElementSource(a).connect(g).connect(limit).connect(ctx.destination); ctx.resume();
+      a.addEventListener('play', () => ctx.resume());
+    }, { once: true });
+  } catch (e) { /* не розкодувалось: лишається звичайний плеєр */ }
+  return a;
+}

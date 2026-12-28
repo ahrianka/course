@@ -265,18 +265,9 @@ main>.narrow{width:100%;margin:24px auto}
 /* Учні */
 .teams h3{font-size:15px;color:var(--soft);font-weight:600}
 .teams .card{align-content:start}
-.person-row{border-top:1px solid var(--line);padding:4px 0}
-.person-row summary{display:grid;grid-template-columns:20px minmax(0,1.2fr) minmax(0,1.4fr) 150px;gap:6px 16px;align-items:center;padding:12px 0;font-weight:400;list-style:none}
-.person-row summary::-webkit-details-marker{display:none}
-.person-row summary::before{content:"";width:8px;height:8px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(-45deg)}
-.person-row[open] summary::before{transform:rotate(45deg)}
-.person-row summary:hover b{color:var(--red)}
-.person-row>:not(summary){margin-left:36px}
-.person-row .gives{padding:12px 0 18px}
 .tags{display:flex;flex-wrap:wrap;gap:6px}
 .chips .plain{padding-right:14px}
 .rights{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;padding-bottom:16px}
-.person-row .gives:empty{display:none}
 .find{max-width:320px;min-height:44px}
 .give select{border-color:#CFC3BA}
 
@@ -309,10 +300,7 @@ main>.narrow{width:100%;margin:24px auto}
   .item>.btn{grid-column:1/-1;grid-row:auto;justify-self:stretch}
   .item:not(:has(.what)){grid-template-columns:minmax(0,1fr) auto}
   .item:not(:has(.what))>.btn{grid-column:2;justify-self:end}
-  .person-row summary{grid-template-columns:20px minmax(0,1fr)}
-  .person-row summary>:not(.whom){grid-column:2}
   .tags:empty{display:none}
-  .person-row>:not(summary){margin-left:0}
   .points.big{gap:14px 28px;padding:16px}
 }
 
@@ -330,10 +318,6 @@ main>.narrow{width:100%;margin:24px auto}
 .bulk{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
 .bulk:empty{display:none}
 .bulk:has(>b){position:sticky;top:0;z-index:2;padding:10px 18px;background:var(--sun-tint);border-radius:14px}
-.person-row summary{grid-template-columns:20px 20px minmax(0,1.2fr) minmax(0,1.4fr) 150px}
-.person-row summary input{width:18px;height:18px;margin:0;accent-color:var(--red)}
-.person-row>:not(summary){margin-left:72px}
-.detail{padding-bottom:18px}
 .about{grid-template-columns:minmax(0,1fr)}
 .write select{width:100%;min-height:58px;padding:10px 14px;border:1.5px solid var(--soft);border-radius:12px;background:#fff;font:400 17px/1.2 var(--font);color:var(--ink)}
 .halves{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;align-items:start}
@@ -363,9 +347,6 @@ label.drop span{display:grid;gap:4px}label.drop small{color:var(--soft);font-wei
   .item.team:not(:has(.what))>.btn{grid-column:1/-1;justify-self:stretch}
   .states{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:0 16px}.states button{flex:none}
   .toolbar .give{flex:1 1 100%}.toolbar .give select{flex:1;min-width:0}
-  .person-row summary{grid-template-columns:14px 20px minmax(0,1fr)}
-  .person-row summary>:not(.whom,input){grid-column:3}
-  .person-row>:not(summary){margin-left:0}
   .toast{bottom:120px}
 }
 
@@ -398,3 +379,29 @@ html{overflow-y:scroll}
 .space .meter{height:12px}
 .room{margin:-10px 0 0}
 .space .points{display:flex;flex-wrap:wrap;gap:12px 36px}.space .points dt{white-space:nowrap}
+/* Люди: рядок списку й сторінка людини */
+.item.person,.item.person:not(:has(.what)){grid-template-columns:20px minmax(0,1.2fr) minmax(0,1.5fr) 120px auto;gap:12px 20px}
+.item.person>input{width:20px;height:20px;margin:0;accent-color:var(--red);cursor:pointer}
+.bulk:has(>b){min-height:64px}.bulk>*{order:1}.bulk .give select{width:230px}.bulk>b,.bulk:has(>b)>.linkbtn{order:0}
+.card.open{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;justify-content:space-between;background:var(--sun-tint);border-color:#F0DFA0}
+.card.open h2{margin:0}
+/* Рамка видима з клавіатури, але тонка й за формою самого елемента. */
+.pf :focus-visible{outline:2px solid var(--pen);outline-offset:2px;border-radius:6px}
+.pf .btn:focus-visible,.pf .edit:focus-visible,.pf select:focus-visible,.pf input:focus-visible{border-radius:12px}
+.pf input[type=checkbox]:focus-visible,.pf input[type=radio]:focus-visible{border-radius:4px}
+.pf .edit:focus-visible,.pf .write input:focus-visible,.pf .lead-form input:focus-visible{outline-offset:0}
+@media (max-width:1159px){.item.person,.item.person:not(:has(.what)){grid-template-columns:20px minmax(0,1fr) minmax(0,1fr) auto}.item.person>.soft{display:none}.item.person>.btn{grid-column:auto;grid-row:auto}}
+@media (max-width:699px){
+  .item.person,.item.person:not(:has(.what)){grid-template-columns:20px minmax(0,1fr) auto;gap:6px 14px}
+  .item.person>.tags{grid-column:2/-1;grid-row:2}
+}
+.who-head .tags{gap:8px 14px;align-items:center}.who-head p{margin:4px 0 0}
+@media (max-width:699px){
+  .mainnav button{padding:0 3px;font-size:14px}
+  .savebar>.unsaved{flex:1 0 100%}.savebar>.unsaved:empty{display:none}
+  .savebar>.linkbtn{margin-left:auto}
+}
+.check>div{width:100%;max-width:460px}.check audio{display:block;width:100%}
+.check .meter{max-width:260px}
+.check .field{display:grid;gap:6px;font-weight:600;font-size:14px}
+.check select{width:100%;min-height:44px;padding:8px 12px;border:1.5px solid #CFC3BA;border-radius:10px;background:#fff;font:500 15px var(--font)}

@@ -142,13 +142,60 @@ function confirmStart(id, s, part) {
     (s === 'oral' || (part.tracks || []).length > 0) && soundCheck(s === 'oral'),
     h('div.cta', h('button.btn', { onclick: ev => { ev.target.disabled = true; open(id, s); } }, T('Zaczynam')), h('button.btn.ghost', { onclick: () => home() }, T('Jeszcze nie')))));
 }
+// Без обробки для дзвінків: шумозаглушення й придушення луни з'їдають тихі звуки, а за записом оцінюють вимову.
+async function microphone() {
+  const clean = { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }, id = localStorage.getItem('mic');
+  if (id) try { return await navigator.mediaDevices.getUserMedia({ audio: { ...clean, deviceId: { exact: id } } }); } catch (e) { if (e.name === 'NotAllowedError') throw e; localStorage.removeItem('mic'); } // мікрофон від'єднали
+  return navigator.mediaDevices.getUserMedia({ audio: clean });
+}
+// AAC у Safari потребує більше місця на ту саму якість, ніж Opus.
+const taping = stream => {
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(x => MediaRecorder.isTypeSupported(x));
+  return new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: type === 'audio/mp4' ? 128000 : 64000 });
+};
+const kind = rec => rec.mimeType.split(';')[0];
 // Перевірка звуку до старту годинника.
 function soundCheck(mic) {
   const out = h('p.soft');
   const meter = h('div.meter', h('i'));
   meter.hidden = true;
+  const heard = h('div'), source = h('div');
+  let link = '';
+  // Пробний запис тими самими налаштуваннями, що й на іспиті: учень чує себе ще до старту годинника.
+  const trial = async (button, ctx) => {
+    button.disabled = true; heard.replaceChildren(); URL.revokeObjectURL(link);
+    let stream;
+    try { stream = await microphone(); } catch (e) { ctx.close(); button.disabled = false; out.textContent = T('Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki.'); return; }
+    const an = ctx.createAnalyser(), buf = new Float32Array(an.fftSize), chunks = [], rec = taping(stream), end = Date.now() + 6000;
+    let loud = false;
+    ctx.createMediaStreamSource(stream).connect(an);
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      clearInterval(t); stream.getTracks().forEach(x => x.stop()); ctx.close(); meter.hidden = true;
+      if (!meter.isConnected) return;
+      button.disabled = false; button.textContent = T('Nagraj próbę jeszcze raz');
+      out.textContent = loud ? T('Posłuchaj próby. Tak samo usłyszy Cię lektorka.') : T('Nic nie słychać. Sprawdź, czy wybrany jest dobry mikrofon.');
+      const blob = new Blob(chunks, { type: kind(rec) }); link = URL.createObjectURL(blob); heard.replaceChildren(await playback(blob, link));
+    };
+    const t = setInterval(() => {
+      an.getFloatTimeDomainData(buf);
+      const v = Math.max(...buf.map(Math.abs));
+      if (v > .02) loud = true;
+      meter.firstChild.style.width = Math.min(100, v * 160) + '%';
+      if ((Date.now() > end || !meter.isConnected) && rec.state !== 'inactive') rec.stop();
+    }, 80);
+    rec.start(); meter.hidden = false; out.textContent = T('Mów przez 6 sekund zwykłym głosem, potem posłuchasz nagrania.');
+    choose(stream);
+  };
+  // Назви мікрофонів браузер показує лише після дозволу.
+  const choose = async stream => {
+    const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId && !['default', 'communications'].includes(d.deviceId));
+    const track = stream.getAudioTracks()[0], used = track.getSettings().deviceId, now = all.find(d => d.deviceId === used) || all.find(d => track.label.includes(d.label));
+    source.replaceChildren(...[all.length > 1 && h('label.field', T('Mikrofon'), h('select', { onchange: e => { localStorage.setItem('mic', e.target.value); heard.replaceChildren(); out.textContent = T('Mikrofon zmieniony. Nagraj próbę jeszcze raz.'); } }, all.map(d => h('option', { value: d.deviceId, selected: d === now }, d.label)))),
+      /bluetooth|hands-?free|airpods|headset/i.test(track.label) && h('p.soft', T('Słuchawki bezprzewodowe często nagrywają głos niewyraźnie. Jeśli możesz, wybierz mikrofon komputera lub telefonu.'))].filter(Boolean));
+  };
   return h('div.check', h('button.btn.ghost.small', {
-    type: 'button', onclick: async () => {
+    type: 'button', onclick: async ev => {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       const ctx = new Ctx();
       if (!mic) {
@@ -157,24 +204,9 @@ function soundCheck(mic) {
         out.textContent = T('Jeśli słyszysz dźwięk, wszystko działa. Jeśli nie, zwiększ głośność.');
         return;
       }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const an = ctx.createAnalyser(); ctx.createMediaStreamSource(stream).connect(an);
-        const buf = new Uint8Array(an.fftSize), end = Date.now() + 6000; let heard = false;
-        meter.hidden = false; out.textContent = T('Powiedz coś, pasek powinien się ruszać.');
-        const t = setInterval(() => {
-          an.getByteTimeDomainData(buf);
-          const v = Math.max(...buf.map(x => Math.abs(x - 128))) / 128;
-          if (v > .06) heard = true;
-          meter.firstChild.style.width = Math.min(100, v * 160) + '%';
-          if (Date.now() > end || !meter.isConnected) {
-            clearInterval(t); stream.getTracks().forEach(x => x.stop()); ctx.close(); meter.hidden = true;
-            out.textContent = heard ? T('Mikrofon działa.') : T('Nic nie słychać. Sprawdź, czy wybrany jest dobry mikrofon.');
-          }
-        }, 80);
-      } catch (e) { out.textContent = T('Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki.'); }
+      trial(ev.currentTarget, ctx);
     }
-  }, mic ? T('Sprawdź mikrofon') : T('Sprawdź dźwięk')), meter, out);
+  }, mic ? T('Sprawdź mikrofon') : T('Sprawdź dźwięk')), meter, out, heard, source);
 }
 
 // ---------- матеріал без питань ----------
@@ -501,17 +533,16 @@ function recorder(S) {
   async function record(i) {
     clearInterval(iv); S.go(i, true);
     let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    try { stream = await microphone(); }
     catch (e) { put(h('p.notice', T('Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki i spróbuj ponownie.')), h('button.btn', { type: 'button', onclick: () => record(i) }, T('Spróbuj ponownie'))); return; }
     if (!box.isConnected) return stream.getTracks().forEach(x => x.stop()); // час частини вже вийшов
     S.fixed = i;
-    const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(x => MediaRecorder.isTypeSupported(x));
-    const rec = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 64000 });
+    const rec = taping(stream);
     const max = Math.min(S.c.tasks[i].record || S.c.record, Math.max(15, S.left())), chunks = [], began = Date.now(), t = h('b.bigtime.rec');
     // Сховище приймає запис до 15 МБ. Деякі браузери пишуть якісніше, ніж просимо, тому зупиняємось раніше, а не втрачаємо відповідь.
     let weight = 0;
     rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); weight += e.data.size; if (weight > 14e6) stop(); };
-    rec.onstop = () => { clearInterval(iv); stream.getTracks().forEach(x => x.stop()); S.unsent = true; S.recording = false; upload(i, new Blob(chunks, { type: (rec.mimeType || type).split(';')[0] }), Math.round((Date.now() - began) / 1000)); };
+    rec.onstop = () => { clearInterval(iv); stream.getTracks().forEach(x => x.stop()); S.unsent = true; S.recording = false; upload(i, new Blob(chunks, { type: kind(rec) }), Math.round((Date.now() - began) / 1000)); };
     rec.start(1000); S.recording = true;
     const stop = () => { if (rec.state !== 'inactive') rec.stop(); };
     put(h('h3', many ? T('Nagrywanie, zadanie ') + (i + 1) : T('Nagrywanie')), t, h('p', T('Mów najwyżej ') + clock(max) + T(' min. Nagranie jest tylko jedno, jak na egzaminie.')), h('button.btn', { type: 'button', onclick: stop }, T('Kończę nagranie')));

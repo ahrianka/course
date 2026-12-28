@@ -1,6 +1,12 @@
 // Кабінет учня українською й іспанською. Ключ це текст із app.js, мова за замовчуванням польська. Нова мова це ще один такий словник.
 window.TEXTS = {
   uk: {
+    'Nagraj próbę jeszcze raz': 'Записати пробу ще раз',
+    'Posłuchaj próby. Tak samo usłyszy Cię lektorka.': 'Послухай пробу. Так само тебе почує викладачка.',
+    'Mów przez 6 sekund zwykłym głosem, potem posłuchasz nagrania.': 'Говори 6 секунд звичайним голосом, потім послухаєш запис.',
+    'Mikrofon': 'Мікрофон',
+    'Mikrofon zmieniony. Nagraj próbę jeszcze raz.': 'Мікрофон змінено. Запиши пробу ще раз.',
+    'Słuchawki bezprzewodowe często nagrywają głos niewyraźnie. Jeśli możesz, wybierz mikrofon komputera lub telefonu.': 'Бездротові навушники часто записують голос нечітко. Якщо можеш, вибери мікрофон комп’ютера або телефона.',
     'Czytanie': 'Читання',
     'Słuchanie': 'Аудіювання',
     'Pisanie': 'Письмо',
@@ -98,8 +104,6 @@ window.TEXTS = {
     'Zaczynam': 'Починаю',
     'Jeszcze nie': 'Ще ні',
     'Jeśli słyszysz dźwięk, wszystko działa. Jeśli nie, zwiększ głośność.': 'Якщо чуєш звук, усе працює. Якщо ні, додай гучності.',
-    'Powiedz coś, pasek powinien się ruszać.': 'Скажи щось, смужка має рухатися.',
-    'Mikrofon działa.': 'Мікрофон працює.',
     'Nic nie słychać. Sprawdź, czy wybrany jest dobry mikrofon.': 'Нічого не чути. Перевір, чи вибрано правильний мікрофон.',
     'Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki.': 'Немає доступу до мікрофона. Дозволь його в налаштуваннях браузера.',
     'Sprawdź mikrofon': 'Перевірити мікрофон',
@@ -184,6 +188,12 @@ window.TEXTS = {
     'Platforma testów | Dogadamos': 'Платформа тестів | Dogadamos'
   },
   es: {
+    'Nagraj próbę jeszcze raz': 'Grabar otra prueba',
+    'Posłuchaj próby. Tak samo usłyszy Cię lektorka.': 'Escucha la prueba. Así te oirá tu profesora.',
+    'Mów przez 6 sekund zwykłym głosem, potem posłuchasz nagrania.': 'Habla 6 segundos con tu voz normal y después escucharás la grabación.',
+    'Mikrofon': 'Micrófono',
+    'Mikrofon zmieniony. Nagraj próbę jeszcze raz.': 'Micrófono cambiado. Graba otra prueba.',
+    'Słuchawki bezprzewodowe często nagrywają głos niewyraźnie. Jeśli możesz, wybierz mikrofon komputera lub telefonu.': 'Los auriculares inalámbricos suelen grabar la voz con poca claridad. Si puedes, elige el micrófono del ordenador o del teléfono.',
     'Czytanie': 'Lectura',
     'Słuchanie': 'Audición',
     'Pisanie': 'Escritura',
@@ -281,8 +291,6 @@ window.TEXTS = {
     'Zaczynam': 'Empiezo',
     'Jeszcze nie': 'Todavía no',
     'Jeśli słyszysz dźwięk, wszystko działa. Jeśli nie, zwiększ głośność.': 'Si oyes el sonido, todo funciona. Si no, sube el volumen.',
-    'Powiedz coś, pasek powinien się ruszać.': 'Di algo, la barra debería moverse.',
-    'Mikrofon działa.': 'El micrófono funciona.',
     'Nic nie słychać. Sprawdź, czy wybrany jest dobry mikrofon.': 'No se oye nada. Comprueba que has elegido el micrófono correcto.',
     'Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki.': 'No hay acceso al micrófono. Permítelo en los ajustes del navegador.',
     'Sprawdź mikrofon': 'Probar el micrófono',
