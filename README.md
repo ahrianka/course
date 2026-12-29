@@ -10,7 +10,7 @@
 - `404.html`, `robots.txt`, `sitemap.xml`
 - після зміни `styles.css`, `script.js` чи фото змінити `?v=…` біля них в `index.html`, інакше браузер якийсь час показує стару версію
 - `assets/` — фото лекторки, іконка, картинка для соцмереж. Фото лекторки лежить у чотирьох розмірах (`hanna-400…1056`, AVIF і WebP) плюс `hanna.jpg` для старих браузерів; міняти їх разом, під новими назвами
-- `.github/workflows/static.yml` — публікація на GitHub Pages: кожен пуш у `main` викладає файли як є, без збирання
+- `wrangler.jsonc`, `.assetsignore`, `_headers`: хостинг на Cloudflare. Нові файли в корені, яких не має бути видно на сайті, дописувати в `.assetsignore`; заголовки безпеки в `_headers`
 
 ## Платформа тестів (`platforma/`)
 
@@ -29,9 +29,13 @@
 
 ## Як опублікувати
 
-1. У репозиторії відкрити Settings → Pages і в полі Source вибрати GitHub Actions.
-2. Запушити в гілку `main`. Сайт збереться сам і з'явиться за адресою `https://<користувач>.github.io/<репозиторій>/`.
-3. Для власного домену додати файл `CNAME` з назвою домену і вказати його в Settings → Pages.
+Сайт віддає Cloudflare Worker `dogadamos` (Workers & Pages у Cloudflare), без збирання.
+
+1. Запушити в гілку `main`. Приблизно за хвилину зміни вже на `https://dogadamos.com`.
+2. Чи викладка пройшла, видно на коміті: перевірка «Workers Builds: dogadamos».
+3. Повернути попередню версію: Cloudflare → `dogadamos` → Deployments → потрібна версія → Rollback, або `git revert` і пуш.
+
+Адреси без `.html`: `/platforma/panel.html` переходить на `/platforma/panel`. `www` і `dogadamos.pl` перенаправляються на `https://dogadamos.com` правилами Cloudflare (Rules → Redirect Rules). DNS обох доменів і пересилання пошти `@dogadamos.com` теж у Cloudflare. Копії бази: приватний репозиторій `dogadamos-backup`.
 
 ## Що налаштувати перед запуском
 
