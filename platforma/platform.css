@@ -74,6 +74,10 @@
 .recorder{display:grid;gap:14px;justify-items:start;padding:22px 20px;background:#fff;border:1.5px solid var(--ink);border-radius:16px}
 .bigtime{font-size:52px;line-height:1;font-variant-numeric:tabular-nums}
 .bigtime.rec{color:var(--red)}
+.recorder .loud{width:100%;min-height:68px;font-size:20px;letter-spacing:.04em;text-transform:uppercase}
+.plan{display:grid;gap:8px;padding-left:20px}
+.confetti{position:fixed;inset:0;z-index:90;overflow:hidden;pointer-events:none}
+.confetti i{position:absolute;top:0;width:10px;height:16px;border-radius:2px}
 .ask{max-width:460px;border:0;border-radius:20px;padding:24px;box-shadow:0 20px 60px rgba(34,28,26,.35)}
 .ask::backdrop{background:rgba(34,28,26,.45)}
 .ask .cta{margin-top:18px}

@@ -478,7 +478,7 @@ const BLANK = {
   lectura: { ...EMPTY, min: 20, make: () => ({ intro: '', blocks: [] }) },
   auditiva: { ...EMPTY, min: 20, make: () => ({ track: uid(), intro: '', blocks: [] }) },
   escrita: { ...EMPTY, min: 30, make: () => ({ intro: '', blocks: [text(), { t: 'letter' }] }) },
-  oral: { ...EMPTY, min: 10, prep: 180, record: 150, make: () => ({ intro: '', blocks: [text()] }) }
+  oral: { ...EMPTY, min: 10, prep: 300, record: 180, make: () => ({ intro: '', blocks: [text()] }) }
 };
 // Додає завдання в частину, за потреби створює її. Повертає нові аудіодоріжки.
 function addTask(content, s, kind) {

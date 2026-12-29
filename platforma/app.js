@@ -219,15 +219,23 @@ function testCard(t, offset) {
       const left = st && !st.finished ? (Date.parse(st.deadline) - Date.now() - offset) / 1000 : 0;
       return h('li' + (st && st.finished ? '.done' : ''), h('div', h('b', NAMES[s]), h('span', ABOUT[s](t.parts[s]))),
         st && st.finished ? h('span.state', T('Gotowe'))
-          : h('button.btn.small' + (st || s === next ? '' : '.ghost'), { onclick: () => st ? open(a.id, s) : confirmStart(a.id, s, t.parts[s], !t.kind) },
+          : h('button.btn.small' + (st || s === next ? '' : '.ghost'), { onclick: () => st ? open(a.id, s) : confirmStart(a.id, s, t.parts[s]) },
             st ? T('Wróć (') + clock(left) + ')' : T('Zacznij, ') + t.minutes[s] + T(' min')));
     })), pastLink(a));
 }
-function confirmStart(id, s, part, full) {
-  trail.step('confirm', id, s, part, full);
-  show(h('section.card.narrow', h('h1', NAMES[s]), h('p', ABOUT[s](part) + '.'),
-    h('p', T('Czas: ') + part.minutes + T(' min. Zegar rusza od razu i liczy czas także po zamknięciu strony. Odpowiedzi zapisują się same.')),
-    s === 'oral' && h('p', T('Każde zadanie nagrywasz tylko raz, jak na egzaminie. Nagrania nie można powtórzyć.'), full && ' ' + T('Rozmowy z egzaminatorem tutaj nie nagrywasz, lektorka przeprowadzi ją osobno.')),
+// Що чекає в говорінні: скільки готуватися, скільки говорити і що лишається в запасі.
+function oralPlan(part) {
+  const min = n => h('b', String(+(n / 60).toFixed(1)).replace('.', ',') + T(' min:')), many = part.tasks > 1, spare = part.minutes * 60 - part.prep - (part.record || 0);
+  return [h('p', T('Czas: ') + part.minutes + T(' min. Zegar rusza od razu i nie zatrzymuje się po zamknięciu strony.')),
+    h('ul.plan', part.prep > 0 && h('li', min(part.prep), ' ', many ? T('Przeczytaj zadania i zrób notatki.') : T('Przeczytaj zadanie i zrób notatki.')),
+      part.record ? [h('li', min(part.record), ' ', T('Omów co najmniej 3 propozycje (zalety i wady), wybierz najlepszą i powiedz swoje zdanie.')), spare > 0 && h('li', min(spare), ' ', T('Zapas na mikrofon i zapisanie nagrania.'))]
+        : h('li', many ? T('Potem nagraj odpowiedź do każdego zadania osobno.') : T('Potem nagraj odpowiedź.'))),
+    h('p', T('Masz tylko jedną próbę, tak jak na egzaminie. Nagrania nie można powtórzyć.'))];
+}
+function confirmStart(id, s, part) {
+  trail.step('confirm', id, s, part);
+  show(h('section.card.narrow', h('h1', NAMES[s]), s === 'oral' ? oralPlan(part) : [h('p', ABOUT[s](part) + '.'),
+    h('p', T('Czas: ') + part.minutes + T(' min. Zegar rusza od razu i liczy czas także po zamknięciu strony. Odpowiedzi zapisują się same.'))],
     (part.tracks || []).length > 0 && h('p', T('Odsłuchanie liczy się od razu po naciśnięciu „Posłuchaj”, także gdy je przerwiesz lub zamkniesz stronę.')),
     (s === 'oral' || (part.tracks || []).length > 0) && soundCheck(s === 'oral'),
     h('div.cta', h('button.btn', { onclick: ev => { ev.target.disabled = true; open(id, s, true); } }, T('Zaczynam')), h('button.btn.ghost', { onclick: () => home() }, T('Jeszcze nie')))));
@@ -316,6 +324,7 @@ async function material(id) {
 // ---------- частина тесту ----------
 async function open(id, s, fresh) {
   trail.step('part', id + '/' + s);
+  if (s === 'oral') bell.wake(); // браузер дозволяє звук лише після натискання
   let d;
   try { d = await rpc('start_section', { p_attempt: id, p_section: s }); }
   catch (e) { show(h('section.card.narrow', h('p.notice', oops(e)), h('button.btn', { onclick: () => home() }, T('Wróć')))); return; }
@@ -353,7 +362,7 @@ async function open(id, s, fresh) {
     stats('test_part_done', { part: s, timeout: S.timeout ? 'yes' : 'no' }); finishedIn = id;
     cleanup();
   };
-  const cleanup = () => { closed = true; clearInterval(tick); clearTimeout(timer); S.stop.forEach(f => f()); leave = () => true; window.onbeforeunload = null; document.body.classList.remove('exam'); keepAwake(false); };
+  const cleanup = () => { closed = true; bell.rest(); clearInterval(tick); clearTimeout(timer); S.stop.forEach(f => f()); leave = () => true; window.onbeforeunload = null; document.body.classList.remove('exam'); keepAwake(false); };
   leave = () => {
     if (S.recording) { toast(T('Najpierw zakończ nagranie.')); return false; }
     push(); cleanup(); if (ask.open) ask.close();
@@ -389,7 +398,7 @@ async function open(id, s, fresh) {
     S.timeout = !!auto;
     S.stop.forEach(f => f());
     show(h('section.card.narrow', h('h1', auto ? T('Czas minął') : T('Zapisuję')), h('p', T('Wysyłam odpowiedzi…'))));
-    try { await S.close(); home(T('Odpowiedzi dotarły. Ta część jest zakończona.')); }
+    try { await S.close(); home(s === 'oral' && !(S.answers.recordings || []).length ? T('Czas minął, a nagrania nie ma. Napisz do lektorki, żeby mogła dać Ci tę część jeszcze raz.') : T('Odpowiedzi dotarły. Ta część jest zakończona.')); }
     catch (e) {
       if (isRefusal(e)) { cleanup(); return home(); }
       show(h('section.card.narrow', h('h1', T('Brak połączenia')), h('p', T('Odpowiedzi jeszcze nie dotarły. Nie zamykaj strony i spróbuj ponownie.')), h('button.btn', { onclick: () => { send(auto); } }, T('Wyślij ponownie'))));
@@ -441,9 +450,16 @@ function task(S, t, i) {
     (['text', 'list', 'bullets', 'image', 'bars', 'options'].includes(b.t) ? left : right).push(node);
   });
   if (t.track) right.unshift(player(S, t.track));
-  if (S.s === 'oral') right.push(h('div.mic'));
+  // Нотатки під панеллю запису: їх видно і під час підготовки, і коли учень говорить.
+  if (S.s === 'oral') right.push(h('div.mic'), t.cold ? [] : notes(S, i, S.c.tasks.length > 1));
   return h('section.task', { lang: 'es' }, (t.title || S.c.tasks.length > 1) && h('h2', t.title), t.intro && h('p.intro', t.intro),
     h('div' + (left.length && right.length ? '.two' : ''), left.length > 0 && h('div.side', left), h('div.side', right)));
+}
+// Нотатки для себе. Коли завдань кілька, у кожного свої.
+function notes(S, i, many) {
+  const now = S.answers.notes;
+  return h('label.write', 'Notas (no se evalúan)', h('textarea', { rows: S.s === 'oral' ? 8 : 4, maxlength: many ? 1500 : 4000, value: (many ? (now || {})[i] : now) || '',
+    oninput: ev => S.set('notes', many ? { ...S.answers.notes, [i]: ev.target.value } : ev.target.value) }));
 }
 function block(S, b, i) {
   const radio = (n, v, label) => h('label.pick', h('input', { type: 'radio', name: 'q' + n, value: v, checked: S.answers[n] === v, onchange: () => S.set(n, v) }), h('b', v), label && h('span', label));
@@ -478,11 +494,11 @@ function block(S, b, i) {
       const upd = v => { const n = words(v); count.textContent = 'Palabras: ' + n + ' (entre ' + lo + ' y ' + hi + ')'; count.classList.toggle('ok', n >= lo && n <= hi); };
       // Коли текстів кілька, кожен лежить окремо, а разом вони складаються в text для перевірки й результату.
       const many = letters(S).length > 1, get = k => many ? (S.answers[k + 's'] || {})[i] : S.answers[k];
-      const put = (k, v) => { if (!many) return S.set(k, v); S.answers[k + 's'] = { ...S.answers[k + 's'], [i]: v }; if (k === 'text') joinTexts(S); else S.set('notes', S.answers.notes); };
+      const put = v => { if (!many) return S.set('text', v); S.answers.texts = { ...S.answers.texts, [i]: v }; joinTexts(S); };
       const size = many ? Math.floor(12000 / letters(S).length) : 8000;
       upd(get('text'));
-      return [h('label.write', 'Notas (no se evalúan)', h('textarea', { rows: 4, maxlength: many ? 1500 : 4000, value: get('note' + (many ? '' : 's')) || '', oninput: ev => put('note' + (many ? '' : 's'), ev.target.value) })),
-        h('label.write', 'Su texto', h('textarea', { rows: 14, maxlength: size, spellcheck: 'false', autocorrect: 'off', autocapitalize: 'sentences', value: get('text') || '', oninput: ev => { put('text', ev.target.value); upd(ev.target.value); } })), count];
+      return [notes(S, i, many),
+        h('label.write', 'Su texto', h('textarea', { rows: 14, maxlength: size, spellcheck: 'false', autocorrect: 'off', autocapitalize: 'sentences', value: get('text') || '', oninput: ev => { put(ev.target.value); upd(ev.target.value); } })), count];
     }
   }
 }
@@ -626,6 +642,35 @@ function player(S, track) {
 }
 const testOf = S => S.test;
 
+// Сигнал «час говорити»: три ноти вгору. Пристрій можуть приглушити, тому поруч завжди є конфеті й кнопка.
+const bell = {
+  wake() { try { this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)(); this.ctx.resume().catch(() => {}); } catch (e) { this.ctx = null; } },
+  ring() {
+    if (navigator.vibrate) navigator.vibrate(200);
+    const c = this.ctx; if (!c) return;
+    c.resume().then(() => [523, 659, 784].forEach((f, i) => {
+      const o = c.createOscillator(), g = c.createGain(), at = c.currentTime + i * .16;
+      o.type = 'triangle'; o.frequency.value = f; o.connect(g).connect(c.destination);
+      g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.3, at + .02); g.gain.exponentialRampToValueAtTime(.0001, at + .6);
+      o.start(at); o.stop(at + .65);
+    })).catch(() => {});
+  },
+  // Закриваємо перед записом, щоб сигнал не потрапив у відповідь.
+  rest() { if (this.ctx) this.ctx.close().catch(() => {}); this.ctx = null; }
+};
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const sky = h('div.confetti', { 'aria-hidden': 'true' }), COLORS = ['--red', '--sun', '--pen', '--ok'];
+  document.body.append(sky);
+  for (let i = 0; i < 70; i++) {
+    const bit = h('i'), x = Math.random() * 100, drift = (Math.random() - .5) * 30, turn = 360 + Math.random() * 720;
+    bit.style.background = 'var(' + COLORS[i % 4] + ')'; bit.style.left = x + 'vw';
+    sky.append(bit);
+    bit.animate([{ transform: 'translate(0,-5vh) rotate(0)' }, { transform: 'translate(' + drift + 'vw,105vh) rotate(' + turn + 'deg)' }], { duration: 1800 + Math.random() * 1400, delay: Math.random() * 500, easing: 'cubic-bezier(.3,.2,.6,1)', fill: 'both' });
+  }
+  setTimeout(() => sky.remove(), 3800);
+}
+
 // Кожне завдання має свій запис. Підготовка спільна, як на іспиті; завдання з cold її не має.
 function recorder(S) {
   const box = h('div.recorder', { lang: LANG }), many = S.c.tasks.length > 1;
@@ -637,19 +682,33 @@ function recorder(S) {
   function prep() {
     const t = h('b.bigtime');
     S.go(0);
-    put(h('h3', T('Przygotowanie')), t, h('p', (many ? T('Przeczytaj zadania') : T('Przeczytaj zadanie')) + T(' i zanotuj pomysły na kartce. Potem nagranie zacznie się samo.')), h('button.btn', { type: 'button', onclick: () => record(0) }, many ? T('Nagrywam już zadanie 1') : T('Nagrywam już teraz')));
-    count(S.c.prep, t, () => record(0));
+    // Рахуємо від початку частини: перезавантажена сторінка не дає нової підготовки.
+    const rest = Math.min(S.c.prep, S.c.prep - (S.c.minutes * 60 - S.left()));
+    if (rest <= 1) return go();
+    put(h('h3', T('Przygotowanie')), t, h('button.btn.ghost', { type: 'button', onclick: once(0) }, many ? T('Nagrywam już zadanie 1') : T('Nagrywam już teraz')));
+    count(rest, t, () => { go(); bell.ring(); confetti(); });
   }
+  // Підготовка минула. Запис починає сам учень, а годинник частини йде далі.
+  function go() {
+    const need = S.c.record || S.c.tasks[0].record, late = h('p.notice', { hidden: true, role: 'status' });
+    S.go(0, true);
+    put(h('h3', { role: 'status' }, T('Czas mówić!')), h('button.btn.loud', { type: 'button', onclick: once(0) }, many ? T('Nagraj audio, zadanie 1') : T('Nagraj audio')), late);
+    const look = () => { const l = S.left(); if (l > 0 && l < need) { late.hidden = false; late.textContent = T('Zacznij teraz. Na nagranie zostało już tylko ') + clock(l) + T(' min.'); } };
+    clearInterval(iv); look(); iv = setInterval(look, 1000);
+    box.scrollIntoView({ block: 'center' });
+  }
+  // Мікрофон вмикається не миттєво, тому друге натискання не має почати другий запис.
+  const once = i => ev => { ev.target.disabled = true; record(i); };
   // Між завданнями учень сам вирішує, коли почати, але час частини йде далі.
   function ready(i) {
     clearInterval(iv); S.go(i, true);
-    put(h('h3', T('Zadanie ') + (i + 1) + T(' z ') + S.c.tasks.length), h('p', S.c.tasks[i].cold ? T('Tego zadania się nie przygotowuje. Przeczytaj je i zacznij mówić.') : T('Poprzednie nagranie jest zapisane. Możesz mówić dalej.')), h('button.btn', { type: 'button', onclick: () => record(i) }, T('Nagrywam zadanie ') + (i + 1)));
+    put(h('h3', T('Zadanie ') + (i + 1) + T(' z ') + S.c.tasks.length), h('p', S.c.tasks[i].cold ? T('Tego zadania się nie przygotowuje. Przeczytaj je i zacznij mówić.') : T('Poprzednie nagranie jest zapisane. Możesz mówić dalej.')), h('button.btn', { type: 'button', onclick: once(i) }, T('Nagrywam zadanie ') + (i + 1)));
   }
   async function record(i) {
-    clearInterval(iv); S.go(i, true);
+    clearInterval(iv); bell.rest(); S.go(i, true);
     let stream;
     try { stream = await microphone(); }
-    catch (e) { put(h('p.notice', T('Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki i spróbuj ponownie.')), h('button.btn', { type: 'button', onclick: () => record(i) }, T('Spróbuj ponownie'))); return; }
+    catch (e) { put(h('p.notice', T('Brak dostępu do mikrofonu. Zezwól na niego w ustawieniach przeglądarki i spróbuj ponownie.')), h('button.btn', { type: 'button', onclick: once(i) }, T('Spróbuj ponownie'))); return; }
     if (!box.isConnected) return stream.getTracks().forEach(x => x.stop()); // час частини вже вийшов
     S.fixed = i;
     const rec = taping(stream);
@@ -660,8 +719,9 @@ function recorder(S) {
     rec.onstop = () => { clearInterval(iv); stream.getTracks().forEach(x => x.stop()); S.unsent = true; S.recording = false; upload(i, new Blob(chunks, { type: kind(rec) }), Math.round((Date.now() - began) / 1000)); };
     rec.start(1000); S.recording = true;
     const stop = () => { if (rec.state !== 'inactive') rec.stop(); };
-    put(h('h3', many ? T('Nagrywanie, zadanie ') + (i + 1) : T('Nagrywanie')), t, h('p', T('Mów najwyżej ') + clock(max) + T(' min. Nagranie jest tylko jedno, jak na egzaminie.')), h('button.btn', { type: 'button', onclick: stop }, T('Kończę nagranie')));
+    put(h('h3', many ? T('Nagrywanie, zadanie ') + (i + 1) : T('Nagrywanie')), t, h('button.btn', { type: 'button', onclick: stop }, T('Kończę nagranie')));
     count(max, t, stop);
+    box.scrollIntoView({ block: 'center' }); // на телефоні панель і нотатки під текстом завдання
   }
   async function upload(i, blob, seconds) {
     S.unsent = true;
