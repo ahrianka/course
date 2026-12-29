@@ -20,8 +20,11 @@
   /* Exam sat at the end of the course; also sent with every lead. */
   var EXAM = 'DELE B2';
 
-  /* Date the page counts down to. */
-  var EXAM_DATE = new Date(2027, 3, 2);
+  /* Moments the page counts down to, in UTC: 22 January 18:00 and 2 April 0:00 in Warsaw. */
+  var COUNTDOWN = [
+    { at: Date.UTC(2027, 0, 22, 17), title: 'Zaczynamy w piątek, 22 stycznia o 18:00' },
+    { at: Date.UTC(2027, 3, 1, 22), title: 'Do egzaminu DELE B2 zostało' }
+  ];
 
   /* ---- DOM References ---- */
   var body = document.getElementById('test-body');
@@ -43,9 +46,6 @@
   var mailPlan = document.getElementById('mail-plan');
   var mailAddress = document.getElementById('mail-address');
   var testNote = document.getElementById('lead-test');
-
-  var now = new Date();
-  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
   /* Tracks which button brought the visitor to the form (sent with the lead) */
   var leadSource = 'page';
@@ -131,41 +131,45 @@
 
 
   /* ============================================
-     CALENDAR — weeks to the exam, milestones
+     COUNTDOWN — to the first class, then to the exam; after that the block is hidden
      ============================================ */
-  function daysTo(iso) {
-    var p = iso.split('-');
-    return Math.round((new Date(+p[0], p[1] - 1, +p[2]) - today) / 864e5);
-  }
+  (function countdown() {
+    var clock = document.getElementById('clock');
+    var title = document.getElementById('count-title');
+    if (!clock || !title) return;
+    var cells = clock.querySelectorAll('b');
+    var daysUnit = clock.querySelector('span');
 
-  function inDays(n) {
-    return n === 0 ? 'dziś' : n === 1 ? 'jutro' : 'za ' + n + ' dni';
-  }
+    /* Every digit gets its own box of the same width, so the numbers do not jump */
+    function show(cell, text) {
+      if (cell.getAttribute('data-v') === text) return;
+      cell.setAttribute('data-v', text);
+      cell.textContent = '';
+      text.split('').forEach(function (digit) {
+        var i = document.createElement('i');
+        i.textContent = digit;
+        cell.appendChild(i);
+      });
+    }
 
-  (function paintWeeks() {
-    var weeks = Math.max(0, Math.ceil((EXAM_DATE - now) / 6048e5));
-    var last = weeks % 10;
-    var lastTwo = weeks % 100;
-    var unit = weeks === 1 ? 'tydzień'
-      : (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) ? 'tygodnie' : 'tygodni';
-    var n = document.getElementById('weeks-n');
-    var u = document.getElementById('weeks-u');
-    if (n && u) { n.textContent = String(weeks); u.textContent = unit; }
-  })();
+    function two(n) { return (n < 10 ? '0' : '') + n; }
 
-  /* Milestones: dim the past ones, highlight the next one */
-  (function paintMilestones() {
-    var found = false;
-    document.querySelectorAll('#miles li').forEach(function (li) {
-      var d = daysTo(li.getAttribute('data-d'));
-      if (d < 0) { li.classList.add('past'); return; }
-      if (found) return;
-      found = true;
-      li.classList.add('next');
-      var em = document.createElement('em');
-      em.textContent = inDays(d);
-      li.appendChild(em);
-    });
+    function tick() {
+      var time = Date.now();
+      var target = COUNTDOWN.filter(function (t) { return t.at > time; })[0];
+      if (!target) { clock.closest('section').hidden = true; return; }
+      var left = Math.ceil((target.at - time) / 1000);
+      var days = Math.floor(left / 86400);
+      if (title.textContent !== target.title) title.textContent = target.title;
+      show(cells[0], String(days));
+      show(cells[1], two(Math.floor(left / 3600) % 24));
+      show(cells[2], two(Math.floor(left / 60) % 60));
+      show(cells[3], two(left % 60));
+      daysUnit.textContent = days === 1 ? 'dzień' : 'dni';
+      clock.hidden = false;
+      setTimeout(tick, 1000 - time % 1000);
+    }
+    tick();
   })();
 
 

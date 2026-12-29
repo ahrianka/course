@@ -45,7 +45,7 @@
   <!-- Styles -->
   <!-- Holiday look: on through 6 January 2027, then switches itself off -->
   <script>if (new Date() < new Date(2027, 0, 7)) document.documentElement.classList.add('festive');</script>
-  <link rel="stylesheet" href="styles.css?v=20261229-9">
+  <link rel="stylesheet" href="styles.css?v=20261229-10">
 
   <!-- JSON-LD Structured Data -->
   <script type="application/ld+json">
@@ -279,15 +279,16 @@
          ============================================ -->
     <section class="block sand" id="plan">
       <div class="wrap">
-        <h2>Plan na 10 spotkań</h2>
-        <p class="lead">Do każdej z czterech części egzaminu wracamy dwa razy.</p>
-        <ol class="phases">
-          <li style="--a:0;--b:1"><b>Zajęcia 1</b><i aria-hidden="true"></i><h3>Egzamin od środka</h3><p>Części egzaminu, punktacja i kryteria oceny.</p></li>
-          <li style="--a:1;--b:5"><b>Zajęcia 2–5</b><i aria-hidden="true"></i><h3>Każda część po raz pierwszy</h3><p>Czytanie, pisanie, słuchanie i mówienie. Pracujesz na czas.</p></li>
-          <li style="--a:5;--b:9"><b>Zajęcia 6–9</b><i aria-hidden="true"></i><h3>Każda część po raz drugi</h3><p>Pozostałe zadania z każdej części. Pod koniec robisz w domu próbny egzamin.</p></li>
-          <li style="--a:9;--b:10"><b>Zajęcia 10</b><i aria-hidden="true"></i><h3>Omówienie próbnego egzaminu</h3><p>Najczęstsze błędy i ostatnie wskazówki przed 2 kwietnia.</p></li>
+        <h2>Program kursu: 10 zajęć</h2>
+        <p class="lead">Każdą z czterech części egzaminu ćwiczymy dwa razy.</p>
+        <!-- Dates of the classes. The last class (26 marca) is also named in #odliczanie and in the FAQ. -->
+        <ol class="timeline">
+          <li><p class="when"><b>Zajęcia 1</b><span>22 stycznia</span></p><div class="dots-line" aria-hidden="true"><i></i></div><h3>Z czego składa się egzamin</h3><p>Części egzaminu, punktacja i kryteria oceny.</p></li>
+          <li><p class="when"><b>Zajęcia 2–5</b><span>29 stycznia – 19 lutego</span></p><div class="dots-line" aria-hidden="true"><i></i><i></i><i></i><i></i></div><h3>Wszystkie części po kolei</h3><p>Czytanie, pisanie, słuchanie i mówienie, od razu na czas.</p></li>
+          <li><p class="when"><b>Zajęcia 6–9</b><span>26 lutego – 19 marca</span></p><div class="dots-line" aria-hidden="true"><i></i><i></i><i></i><i></i></div><h3>Te same części, nowe zadania</h3><p>Pod koniec robisz w domu próbny egzamin.</p></li>
+          <li><p class="when"><b>Zajęcia 10</b><span>26 marca</span></p><div class="dots-line" aria-hidden="true"><i></i></div><h3>Omówienie próbnego egzaminu</h3><p>Najczęstsze błędy i ostatnie wskazówki przed egzaminem.</p></li>
+          <li class="exam-step"><p class="when"><b>Egzamin</b><span>2 kwietnia</span></p><div class="dots-line" aria-hidden="true"><i></i></div><h3>DELE B2</h3><p class="hand" lang="es">¡Mucha suerte!</p></li>
         </ol>
-        <p class="exam-day"><b>2 kwietnia 2027</b><span>egzamin DELE B2</span><span class="hand" lang="es">¡Mucha suerte!</span></p>
       </div>
     </section>
 
@@ -298,15 +299,16 @@
       <div class="wrap">
         <h2>Kto prowadzi kurs</h2>
         <div class="teacher">
-          <div class="teacher-photo"><picture><source type="image/avif" srcset="assets/hanna-400.avif 400w, assets/hanna-560.avif 560w, assets/hanna-800.avif 800w, assets/hanna-1056.avif 1056w" sizes="297px"><source type="image/webp" srcset="assets/hanna-400.webp 400w, assets/hanna-560.webp 560w, assets/hanna-800.webp 800w, assets/hanna-1056.webp 1056w" sizes="297px"><img src="assets/hanna.jpg?v=20261227-4" alt="Hanna Vahina" style="background:url(data:image/webp;base64,UklGRqIAAABXRUJQVlA4IJYAAAAwBACdASoQABQAPu1iqU2ppaOiMAgBMB2JQBdgA+1cJtiyjEEE7YJuFnAA/uXWRRUQOPaq38UhgzEneG1imQo/0URZ/GaqoNiisUFWkV4Y0UMOtrsOIFVr2RJ9INh1nRSwHq1sYlUx1q0qzTjMwMNrqOrsCz8PVlsoT/P0rFNL+mHgP+sHKWejafqd4dU7CoR7YOR8gAA=) center/cover" width="1056" height="1320" loading="lazy"></picture></div>
+          <div class="teacher-photo"><picture><source type="image/avif" srcset="assets/hanna-400.avif 400w, assets/hanna-560.avif 560w, assets/hanna-800.avif 800w, assets/hanna-1056.avif 1056w" sizes="(min-width:900px) 405px, 297px"><source type="image/webp" srcset="assets/hanna-400.webp 400w, assets/hanna-560.webp 560w, assets/hanna-800.webp 800w, assets/hanna-1056.webp 1056w" sizes="(min-width:900px) 405px, 297px"><img src="assets/hanna.jpg?v=20261227-4" alt="Hanna Vahina" style="background:url(data:image/webp;base64,UklGRqIAAABXRUJQVlA4IJYAAAAwBACdASoQABQAPu1iqU2ppaOiMAgBMB2JQBdgA+1cJtiyjEEE7YJuFnAA/uXWRRUQOPaq38UhgzEneG1imQo/0URZ/GaqoNiisUFWkV4Y0UMOtrsOIFVr2RJ9INh1nRSwHq1sYlUx1q0qzTjMwMNrqOrsCz8PVlsoT/P0rFNL+mHgP+sHKWejafqd4dU7CoR7YOR8gAA=) center/cover" width="1056" height="1320" loading="lazy"></picture></div>
           <div class="teacher-copy">
             <h3>Hanna Vahina</h3>
-            <p>Od 5 lat uczę hiszpańskiego w warszawskich szkołach językowych, liceach i przedszkolach. Na zajęciach mówimy tylko po hiszpańsku, tak jak na egzaminie. Dużo pracujemy w parach, więc mówisz na każdym spotkaniu.</p>
-            <p>Przez 18 lat trenowałam też taniec klasyczny i sama go uczyłam. Stąd wiem, że wynik daje regularna praca, krok po kroku.</p>
             <ul class="ticks">
-              <li>Certyfikat z hiszpańskiego na poziomie C1</li>
-              <li>Ukończony kurs akredytacyjny dla egzaminatorów DELE</li>
+              <li>Od 5 lat uczę hiszpańskiego w Warszawie</li>
+              <li>Ukończyłam kurs akredytacyjny dla egzaminatorów DELE</li>
+              <li>Mam certyfikat z hiszpańskiego na poziomie C1</li>
             </ul>
+            <p>Uczę w szkołach językowych, liceach i przedszkolach. Na zajęciach mówimy tylko po hiszpańsku. Dużo pracujemy w parach, więc mówisz na każdych zajęciach.</p>
+            <p>Przez 18 lat trenowałam taniec klasyczny i sama go uczyłam. Stąd wiem, ile dają regularne ćwiczenia.</p>
             <p class="hand sign" lang="es">¡Nos vemos en clase!</p>
           </div>
         </div>
@@ -316,21 +318,20 @@
     <!-- ============================================
          CALENDAR TO THE EXAM
          ============================================ -->
-    <section class="count" aria-label="Kalendarz do egzaminu">
+    <section class="count" id="odliczanie" aria-labelledby="count-title">
       <div class="wrap">
-        <div class="count-head">
-          <div>
-            <p>Do egzaminu DELE B2, 2 kwietnia 2027:</p>
-            <p class="big"><b id="weeks-n">23</b><span id="weeks-u">tygodnie</span></p>
-            <p>Kurs to 10 spotkań, w każdy piątek. Kończymy 26 marca, tydzień przed egzaminem.</p>
+        <h2 id="count-title">Zaczynamy w piątek, 22 stycznia o 18:00</h2>
+        <div class="count-row">
+          <!-- Shown by script.js; without JavaScript the heading, the button and the text stay -->
+          <div class="clock" id="clock" role="timer" aria-live="off" hidden>
+            <div><b></b><span>dni</span></div>
+            <div><b></b><span>godz.</span></div>
+            <div><b></b><span>min</span></div>
+            <div><b></b><span>sek.</span></div>
           </div>
           <a class="btn" href="#zapis">Zapisz się na kurs</a>
         </div>
-        <ol class="miles" id="miles">
-          <li data-d="2027-01-22"><b>22 stycznia</b><span>start kursu</span></li>
-          <li data-d="2027-02-10"><b>10 lutego</b><span>koniec zapisów na egzamin</span></li>
-          <li data-d="2027-04-02"><b>2 kwietnia</b><span>egzamin DELE B2</span></li>
-        </ol>
+        <p>Spotykamy się w każdy piątek, a kończymy 26 marca, tydzień przed egzaminem. Na sam egzamin zapisujesz się osobno, do 10 lutego.</p>
       </div>
     </section>
 
@@ -353,7 +354,7 @@
           <ul tabindex="0" aria-label="Zrzuty ekranu platformy">
             <li><img src="assets/platforma-zadania-375.webp" srcset="assets/platforma-zadania-375.webp 375w, assets/platforma-zadania-750.webp 750w" sizes="(min-width:900px) 220px, 232px" alt="Lista zadań ucznia: próbny egzamin z czterech części i czas każdej z nich" width="375" height="700" loading="lazy"><p>Twoje zadania</p></li>
             <li><img src="assets/platforma-nagranie-375.webp" srcset="assets/platforma-nagranie-375.webp 375w, assets/platforma-nagranie-750.webp 750w" sizes="(min-width:900px) 220px, 232px" alt="Nagrywanie wypowiedzi ustnej z zegarem" width="375" height="700" loading="lazy"><p>Nagranie wypowiedzi</p></li>
-            <li><img src="assets/platforma-wynik-375.webp" srcset="assets/platforma-wynik-375.webp 375w, assets/platforma-wynik-750.webp 750w" sizes="(min-width:900px) 220px, 232px" alt="Wynik próbnego egzaminu z progiem 30 punktów w każdej grupie" width="375" height="700" loading="lazy"><p>Wynik i próg zaliczenia</p></li>
+            <li><img src="assets/platforma-wynik-375.webp?v=2" srcset="assets/platforma-wynik-375.webp?v=2 375w, assets/platforma-wynik-750.webp?v=2 750w" sizes="(min-width:900px) 220px, 232px" alt="Wynik próbnego egzaminu z progiem 30 punktów w każdej grupie" width="375" height="700" loading="lazy"><p>Wynik i próg zaliczenia</p></li>
           </ul>
           <p class="note">Przykładowe konto i wyniki.</p>
         </div>
@@ -545,7 +546,7 @@
 
   <!-- Script -->
   <script src="analytics.js?v=20261228-8" defer></script>
-  <script src="script.js?v=20261229-2" defer></script>
+  <script src="script.js?v=20261229-3" defer></script>
 
 </body>
 
