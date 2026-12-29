@@ -243,9 +243,10 @@ img.arch{display:block;width:100%;height:auto;object-fit:cover;background:#fff}
 .paper.marked .pen{animation:jot .35s ease-out calc(var(--i)*.42s) both}
 @keyframes strike{from{transform:rotate(-3deg) scaleX(0)}to{transform:rotate(-3deg) scaleX(1)}}
 @keyframes jot{from{opacity:0}to{opacity:1}}
-.incl{display:grid;gap:14px}
-.incl h3{font-size:20px}
-@media (min-width:900px){.proof .wrap{grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);grid-template-areas:"fig copy" "fig list";column-gap:64px;row-gap:28px;align-items:start}.proof-copy{grid-area:copy;align-self:end}.paper-fig{grid-area:fig}.incl{grid-area:list}}
+@media (min-width:900px){.proof .wrap{grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);grid-template-areas:"fig copy";column-gap:64px;align-items:center}.proof-copy{grid-area:copy}.proof-copy p{font-size:18px}.paper-fig{grid-area:fig}}
+/* Two sheets on the same sand: keep them close */
+.block .who-for{padding-bottom:28px}
+.block.proof .wrap{padding-top:28px}
 
 /* Egzamin */
 .bar{display:flex;height:58px;border-radius:14px;overflow:hidden;border:1.5px solid var(--ink)}
