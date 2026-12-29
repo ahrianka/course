@@ -748,6 +748,11 @@ function recorder(S) {
 }
 
 // ---------- результат ----------
+// Текст запису: порожній рядок ділить абзаци, імена мовців великими літерами й короткі заголовки виділяємо.
+const script = text => text.split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => {
+  const who = x.match(/^(\p{Lu}[\p{Lu} .\d]{1,30}):\s*(.*)$/u);
+  return who ? h('p', h('b', who[1] + ': '), who[2]) : x.length < 50 && /[\p{L}\d)]$/u.test(x) ? h('h3', x) : h('p', x);
+});
 async function result(id) {
   trail.step('result', id);
   let r;
@@ -760,9 +765,12 @@ async function result(id) {
   const marks = s => h('ol.marks', Object.entries(r.marks[s] || {}).sort((a, b) => a[0] - b[0]).map(([n, m]) =>
     h('li' + (m.ok ? '.ok' : '.no'), h('b', n), h('span', m.answer || T('brak')), h('span', m.ok ? T('dobrze') : T('źle')))));
   const auto = s => [x[s].total > 0 ? h('p', T('Dobre odpowiedzi: ') + x[s].correct + T(' z ') + x[s].total) : h('p', T('Bez pytań.')), marks(s)];
+  // Тексти записів. Згорнуті, щоб спершу було видно бали.
+  const heard = s => ((r.transcripts || {})[s] || []).map((t, i, all) => h('details.heard', h('summary', T('Tekst nagrania'), all.length > 1 && ': ' + t.title,
+    t.from && h('small', ' ' + (t.from === t.to ? T('pytanie ') + t.from : T('pytania ') + t.from + '–' + t.to))), h('div.reading', { lang: 'es' }, script(t.text))));
   const body = {
-    lectura: () => auto('lectura'), auditiva: () => auto('auditiva'),
-    escrita: () => [rubric('escrita'), r.comments && r.comments.escrita && h('blockquote.hand', r.comments.escrita), r.letter && h('details', h('summary', T('Twój tekst')), h('p.pre', { lang: 'es' }, r.letter))],
+    lectura: () => auto('lectura'), auditiva: () => [auto('auditiva'), heard('auditiva')],
+    escrita: () => [rubric('escrita'), heard('escrita'), r.comments && r.comments.escrita && h('blockquote.hand', r.comments.escrita), r.letter && h('details', h('summary', T('Twój tekst')), h('p.pre', { lang: 'es' }, r.letter))],
     oral: () => [rubric('oral'), r.comments && r.comments.oral && h('blockquote.hand', r.comments.oral)]
   };
   show(h('button.back', { onclick: () => home() }, T('Wróć do zadań')), h('h1', T('Twój wynik')), h('p.soft', r.title),

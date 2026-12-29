@@ -417,7 +417,7 @@ const allLacks = m => {
   return partsOf(m.content).length ? partsOf(m.content).map(s => [s, lacks(m, s)]).filter(([, l]) => l.length).map(([s, l]) => NAMES[s] + ' (' + l.join(', ') + ')').join('; ') : T('вмісту');
 };
 const material = t => ({ id: t.id, title: t.title, code: t.access_code, open: t.is_open, kind: kindOf(t.content), content: structuredClone(t.content),
-  keys: { lectura: { ...t.keys.lectura }, auditiva: { ...t.keys.auditiva } }, noAudio: new Set(t.missing.audio) });
+  keys: { lectura: { ...t.keys.lectura }, auditiva: { ...t.keys.auditiva } }, noAudio: new Set(t.missing.audio), texts: { ...t.texts } });
 const STATE = (a, kind) => !a ? T('не дано') : kind === 'material' ? T('дано') : a.status !== 'in_progress' ? (a.status === 'published' ? T('результат видно учневі') : T('чекає перевірки')) : a.started ? T('проходить') : T('дано, ще не почато');
 
 // Заготовки конструктора
@@ -563,7 +563,7 @@ async function copy(from) {
   try {
     for (const track of content.tracks || []) if (!absent.has(track)) await move('audio', t.id + '/' + track, id + '/' + track);
     for (const b of files) { const to = id + '/' + uid(); await move('files', b.path, to); b.path = to; }
-    await rpc('t_save_material', { p_test: id, p_title: title, p_code: null, p_content: content, p_keys: t.keys });
+    await rpc('t_save_material', { p_test: id, p_title: title, p_code: null, p_content: content, p_keys: t.keys, p_texts: t.texts || {} });
   } catch (e) { await rpc('t_hide_test', { p_test: id, p_on: true }); throw e; }
   await edit(id); toast(T('Копію створено. Змініть назву й вміст.'));
 }
@@ -892,7 +892,9 @@ async function edit(id, part) {
       extra: () => h('button.linkbtn', { type: 'button', onclick: async () => {
         const { data, error } = await sb.storage.from('audio').download(id + '/' + track);
         listen.replaceChildren(error ? T('Не завантажилось.') : h('audio', { controls: true, autoplay: true, src: URL.createObjectURL(data) }));
-      } }, T('Прослухати')) }), listen];
+      } }, T('Прослухати')) }), listen,
+      h('label.write', T('Текст запису'), h('span.soft', T('Учень побачить його разом із результатом, не раніше.')),
+        h('textarea.edit', { rows: 6, maxlength: 20000, lang: 'es', value: m.texts[track] || '', oninput: ev => { m.texts[track] = ev.target.value; touch(); } }))];
   };
   // Вибір завдання: зразки DELE B2 і порожнє.
   const models = s => h('div.models', [...TAREAS[s], BLANK[s]].map(x => h('button.model', { type: 'button', onclick: () => change(s, () => {
@@ -962,7 +964,7 @@ async function edit(id, part) {
     if (secs.some(x => { if (x.prep === undefined) return false; const r = x.tasks.map(t => t.record || x.record); return !(r.every(v => v >= 60) && x.prep >= 0 && x.minutes * 60 >= x.prep + r.reduce((a, b) => a + b, 0)); })) { note.textContent = T('Говоріння: підготовка й запис мають уміститися в час на частину.'); return false; }
     if (secs.some(x => x.words && !(x.words[0] >= 1 && x.words[1] >= x.words[0]))) { note.textContent = T('Письмо: перевірте кількість слів.'); return false; }
     if (m.kind === 'task') listTracks(m.content);
-    await rpc('t_save_material', { p_test: id, p_title: m.title, p_code: m.code, p_content: m.content, p_keys: m.keys });
+    await rpc('t_save_material', { p_test: id, p_title: m.title, p_code: m.code, p_content: m.content, p_keys: m.keys, p_texts: m.texts });
     const [g, p] = moved();
     if (g.any || p.any) {
       await rpc('t_give', { p_test: id, p_groups_on: g.plus, p_groups_off: g.minus, p_users_on: p.plus, p_users_off: p.minus });

@@ -42,6 +42,8 @@ create table if not exists public.test_secrets (
   access_code text not null check (length(access_code) >= 6),
   keys jsonb not null default '{"lectura":{},"auditiva":{}}'
 );
+-- Тексти записів {доріжка: текст}. Лежать поруч із ключами: у вмісті тесту учень прочитав би їх до відповіді.
+alter table public.test_secrets add column if not exists texts jsonb not null default '{}';
 create table if not exists public.attempts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -470,6 +472,18 @@ begin
 end $$;
 
 -- Єдиний шлях учня до балів. До публікації повертає null.
+-- Тексти записів тесту за частинами, з номерами питань до кожного.
+create or replace function private.transcripts(p_test text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_object_agg(z.key, z.list), '{}') from (
+    select s.key, jsonb_agg(jsonb_build_object('title', k.v->>'title', 'text', x.texts->>(k.v->>'track'), 'from', q.a, 'to', q.b) order by k.i) list
+      from public.tests t join public.test_secrets x on x.test_id = t.id
+      cross join lateral jsonb_each(coalesce(t.content->'sections', '{}')) s
+      cross join lateral jsonb_array_elements(s.value->'tasks') with ordinality k(v, i)
+      cross join lateral (select min((n #>> '{}')::int) a, max((n #>> '{}')::int) b from jsonb_path_query(k.v, '$.blocks[*].items[*].n') n where n #>> '{}' ~ '^[0-9]{1,6}$') q
+     where t.id = p_test and btrim(coalesce(x.texts->>(k.v->>'track'), '')) <> '' group by s.key) z
+$$;
+
 create or replace function public.get_result(p_attempt uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare a public.attempts; k jsonb;
@@ -486,6 +500,7 @@ begin
                    from public.grades where attempt_id = p_attempt),
     'letter', (select answers->>'text' from public.attempt_sections
                 where attempt_id = p_attempt and section = 'escrita'),
+    'transcripts', private.transcripts(a.test_id),
     'marks', (select jsonb_object_agg(sec.key, (
         select jsonb_object_agg(q.key, jsonb_build_object(
           'answer', s.answers->>q.key, 'ok', coalesce(s.answers->>q.key = q.value, false)))
@@ -727,6 +742,17 @@ begin
   update public.test_secrets set access_code = coalesce(btrim(p_code), access_code), keys = p_keys where test_id = p_test;
 end $$;
 
+-- Те саме разом із текстами записів. Без p_texts вони лишаються, як були.
+create or replace function public.t_save_material(p_test text, p_title text, p_code text, p_content jsonb, p_keys jsonb, p_texts jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.t_save_material(p_test, p_title, p_code, p_content, p_keys);
+  if coalesce(jsonb_typeof(p_texts), '') <> 'object' or length(p_texts::text) > 200000 then raise exception 'bad_content'; end if;
+  -- Лише для наявних записів: текст прибраного завдання не лишається.
+  update public.test_secrets set texts = coalesce((select jsonb_object_agg(e.key, e.value) from jsonb_each_text(p_texts) e
+      where coalesce(p_content->'tracks', '[]') ? e.key and btrim(e.value) <> ''), '{}') where test_id = p_test;
+end $$;
+
 -- kind: немає (повний тест DELE з чотирьох частин), task (конструктор), material (без питань).
 create or replace function public.t_create_test(p_title text, p_content jsonb) returns text
 language plpgsql security definer set search_path = '' as $$
@@ -912,7 +938,7 @@ begin
   perform private.require_teacher();
   return coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'content', t.content,
       'started', (select count(*) from public.attempts a where a.test_id = t.id and private.is_begun(a.id)),
-      'is_open', t.is_open, 'is_hidden', t.is_hidden, 'access_code', x.access_code, 'keys', x.keys, 'missing', private.missing(t.id)))
+      'is_open', t.is_open, 'is_hidden', t.is_hidden, 'access_code', x.access_code, 'keys', x.keys, 'texts', x.texts, 'missing', private.missing(t.id)))
     from public.tests t join public.test_secrets x on x.test_id = t.id where t.id = any(p_ids)), '[]');
 end $$;
 
@@ -1270,7 +1296,7 @@ begin
     'finish_section(uuid,text,jsonb)', 'register_play(uuid,text,text)', 'get_result(uuid)', 'my_past(uuid)', 'my_words(uuid)',
     't_attempt(uuid)', 't_save_grade(uuid,jsonb,jsonb,text,text)', 't_publish(uuid[],boolean)',
     't_reset_section(uuid,text)', 't_undo_reset(uuid,text)', 't_close_attempt(uuid)', 't_tests(text[])', 't_save_test(text,text,jsonb)',
-    't_set_open(text,boolean)', 't_save_material(text,text,text,jsonb,jsonb)', 't_create_test(text,jsonb)',
+    't_set_open(text,boolean)', 't_save_material(text,text,text,jsonb,jsonb)', 't_save_material(text,text,text,jsonb,jsonb,jsonb)', 't_create_test(text,jsonb)',
     't_hide_test(text,boolean)', 't_students()', 't_assign(text,uuid[],boolean)',
     't_to_notify(uuid[])', 't_notified(uuid)', 't_to_welcome(uuid[])', 't_welcomed(uuid)', 'open_material(uuid)', 't_groups()', 't_save_group(uuid,text)', 't_delete_group(uuid)',
     't_group_member(uuid,uuid,boolean)', 't_group_test(uuid,text,boolean)',
