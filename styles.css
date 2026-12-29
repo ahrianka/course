@@ -90,8 +90,6 @@ p,ul,ol,dl,figure{margin:0} a{color:var(--red)}
 .cta{display:flex;flex-wrap:wrap;gap:14px 12px}
 .cta .btn{flex:1 1 230px}
 /* The link is 44 px tall for the finger; the margins take the extra height back */
-.to-test{margin:-10px 0 -14px;font-size:15px}
-.to-test a{display:inline-block;padding:10px 0;font-weight:600;color:var(--ink)}
 .under{font-size:14px;color:var(--soft)}
 .hero-photo{justify-self:center;width:min(100%,300px);display:grid;gap:10px}
 .hello{display:flex;align-items:flex-end;gap:8px;margin-left:2px;font-size:25px;transform:rotate(-3deg);transform-origin:left bottom}
@@ -109,7 +107,7 @@ img.arch{display:block;width:100%;height:auto;object-fit:cover;background:#fff}
 .who{margin-top:22px;font-size:13px;line-height:1.5;color:var(--soft);text-align:center}
 .who strong{font-weight:600;color:var(--ink)}
 @media (max-width:599px){.hero .wrap{gap:18px;padding-top:16px}.hero-copy{gap:12px}.lead{font-size:16px;line-height:1.55}.hero .wide{display:none}.hero-photo{width:min(100%,264px);gap:6px}.hello{font-size:22px}.hello svg{width:44px;height:32px;margin-bottom:-12px}}
-@media (max-width:379px){.to-test{margin-top:0}.to-test a{padding-top:4px}.hero h1{font-size:7.9vw}.badge .roomy{display:none}}
+@media (max-width:379px){.hero h1{font-size:7.9vw}.badge .roomy{display:none}}
 @media (min-width:600px){.cta .btn{flex:0 0 auto}}
 @media (min-width:900px){.hero h1{font-size:clamp(44px,5vw,52px)}.hero .wrap{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:56px;align-items:center;padding-top:56px;padding-bottom:64px}.hero .ticks{display:grid}.hero-photo{width:min(100%,370px)}.sticky{left:-46px;bottom:20px;width:206px;font-size:21px}.stamp{right:-38px;top:12px}}
 
