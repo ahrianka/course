@@ -211,17 +211,14 @@ img.arch{display:block;width:100%;height:auto;object-fit:cover;background:#fff}
 @media (min-width:900px){.split{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px!important}.sheet{padding:38px 28px 14px}}
 
 /* Brzmi znajomo? */
-.thoughts{list-style:none;padding:0;display:grid;gap:24px 18px}
-.thoughts li{position:relative;padding:18px 20px;background:#fff;border-radius:22px;font-weight:500;font-size:17px;line-height:1.45;filter:drop-shadow(0 4px 8px rgba(34,28,26,.09))}
-.thoughts li::after{content:"";position:absolute;left:30px;bottom:-8px;width:20px;height:20px;background:inherit;border-radius:0 0 5px 0;transform:rotate(45deg)}
-.thoughts li:nth-child(even)::after{left:auto;right:30px}
-.thoughts li:nth-child(1){transform:rotate(-1deg)}
-.thoughts li:nth-child(2){background:var(--sun-tint);transform:rotate(.8deg)}
-.thoughts li:nth-child(3){background:var(--red-tint);transform:rotate(.6deg)}
-.thoughts li:nth-child(4){transform:rotate(-.8deg)}
+.who-for-copy{display:grid;gap:16px;align-content:start}
+.checklist{position:relative;padding:26px 20px 12px;background:#fff;border-radius:3px;box-shadow:0 16px 34px rgba(34,28,26,.14),0 0 0 1px var(--line);transform:rotate(.6deg)}
+.checklist ul{list-style:none;margin:0;padding:0}
+.checklist li{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:center;padding:14px 0;font-weight:500;line-height:1.45}
+.checklist li+li{border-top:1px solid #DCE3F2}
+.checklist svg{display:block;width:34px}
+@media (min-width:900px){.block .who-for{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:56px;align-items:center}.checklist{padding:30px 28px 18px}.checklist li{gap:18px;font-size:17px}}
 .after{font-weight:600;font-size:18px}
-@media (min-width:620px){.thoughts{grid-template-columns:1fr 1fr}}
-@media (min-width:980px){.thoughts{grid-template-columns:repeat(4,1fr);padding-bottom:18px}.thoughts li:nth-child(2){transform:translateY(18px) rotate(.8deg)}.thoughts li:nth-child(4){transform:translateY(18px) rotate(-.8deg)}}
 
 /* Kartka z poprawkami */
 .proof-copy{display:grid;gap:16px;max-width:60ch}
