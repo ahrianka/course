@@ -84,7 +84,7 @@ p,ul,ol,dl,figure{margin:0} a{color:var(--red)}
 .badge{justify-self:start;display:inline-flex;align-items:center;gap:9px;padding:6px 14px;background:var(--sun);border-radius:999px;font-weight:600;font-size:14px;line-height:1.4}
 .live{flex:none;width:9px;height:9px;border-radius:50%;background:var(--red);animation:pulse 1.8s ease-out infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(200,16,46,.55)}100%{box-shadow:0 0 0 9px rgba(200,16,46,0)}}
-.hero h1{font-size:clamp(34px,9vw,58px);font-weight:800;line-height:1.08}
+.hero h1{font-size:clamp(28px,8.1vw,52px);font-weight:800;line-height:1.08}
 .lead{font-size:18px;max-width:46ch;text-wrap:pretty}
 .hero .ticks{display:none}
 .cta{display:flex;flex-wrap:wrap;gap:14px 12px}
@@ -111,7 +111,7 @@ img.arch{display:block;width:100%;height:auto;object-fit:cover;background:#fff}
 @media (max-width:599px){.hero .wrap{gap:18px;padding-top:16px}.hero-copy{gap:12px}.lead{font-size:16px;line-height:1.55}.hero .wide{display:none}.hero-photo{width:min(100%,264px);gap:6px}.hello{font-size:22px}.hello svg{width:44px;height:32px;margin-bottom:-12px}}
 @media (max-width:379px){.to-test{margin-top:0}.to-test a{padding-top:4px}.hero h1{font-size:7.9vw}.badge .roomy{display:none}}
 @media (min-width:600px){.cta .btn{flex:0 0 auto}}
-@media (min-width:900px){.hero .wrap{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:56px;align-items:center;padding-top:56px;padding-bottom:64px}.hero .ticks{display:grid}.hero-photo{width:min(100%,370px)}.sticky{left:-46px;bottom:20px;width:206px;font-size:21px}.stamp{right:-38px;top:12px}}
+@media (min-width:900px){.hero h1{font-size:clamp(44px,5vw,52px)}.hero .wrap{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:56px;align-items:center;padding-top:56px;padding-bottom:64px}.hero .ticks{display:grid}.hero-photo{width:min(100%,370px)}.sticky{left:-46px;bottom:20px;width:206px;font-size:21px}.stamp{right:-38px;top:12px}}
 
 /* Święta: klasa .festive na <html>, włącza ją skrypt w <head> */
 .fest{display:none}
