@@ -201,7 +201,7 @@
      MOBILE STICKY CTA — hidden while the hero button, the test or the form is on screen
      ============================================ */
   var heroCta = document.querySelector('.hero .cta');
-  if (stickyCta && testCard && 'IntersectionObserver' in window) {
+  if (stickyCta && 'IntersectionObserver' in window) {
     var seen = new Set();
     var ctaObserver = new IntersectionObserver(function (entries) {
       entries.forEach(function (entry) {
@@ -209,7 +209,7 @@
       });
       stickyCta.classList.toggle('off', seen.size > 0);
     }, { threshold: 0.15 });
-    ctaObserver.observe(testCard);
+    if (testCard) ctaObserver.observe(testCard);
     if (heroCta) ctaObserver.observe(heroCta);
     if (signupCard) ctaObserver.observe(signupCard);
   }
@@ -233,7 +233,7 @@
 
 
   /* ============================================
-     LEVEL TEST
+     LEVEL TEST — runs only when its block is in index.html (now commented out there)
      15 questions in order: A1 (1–3), A2 (4–7), B1 (8–11), B2 (12–15).
      "a" is the index of the correct option, counted from zero.
      ============================================ */
@@ -636,7 +636,7 @@
     var mailCopy = document.getElementById('mail-copy');
     var mailSaid = document.getElementById('mail-said');
     var mailEvent = function (choice) {
-      track('email_click', { source: leadSource, plan: mailPlan.value, level: state.level || 'bez testu', choice: choice });
+      track('email_click', { source: leadSource, plan: mailPlan.value, level: state.level || (testCard ? 'bez testu' : undefined), choice: choice });
     };
     paintMail();
     mailPlan.addEventListener('change', function () { paintMail(); track('plan_change', { plan: mailPlan.value }); });
