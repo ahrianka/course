@@ -45,7 +45,7 @@
   <!-- Styles -->
   <!-- Holiday look: on through 6 January 2027, then switches itself off -->
   <script>if (new Date() < new Date(2027, 0, 7)) document.documentElement.classList.add('festive');</script>
-  <link rel="stylesheet" href="styles.css?v=20261229-2">
+  <link rel="stylesheet" href="styles.css?v=20261229-3">
 
   <!-- JSON-LD Structured Data -->
   <script type="application/ld+json">
@@ -435,7 +435,7 @@
             <p>Znasz kogoś, kto też chce zdać DELE B2? Wyślij tej osobie swój link. Ona zapłaci za kurs 50 zł mniej, a Ty 100 zł mniej.</p>
           </div>
           <ol class="refer-steps">
-            <li><h3>Weź swój link</h3><p>Zobaczysz go od razu po wysłaniu zgłoszenia. Masz go też w profilu na platformie.</p></li>
+            <li><h3>Weź swój link</h3><p>Załóż konto na <a href="platforma/">platformie</a>. Link znajdziesz w swoim profilu.</p></li>
             <li><h3>Wyślij go znajomej osobie</h3><p>Gdy zapisze się z Twojego linku, od ceny jej pakietu odejmiemy 50 zł.</p></li>
             <li><h3>Zapłać 100 zł mniej</h3><p>Gdy ta osoba opłaci kurs albo jego pierwszą część, odejmiemy 100 zł od Twojej następnej wpłaty.</p></li>
           </ol>
@@ -451,20 +451,19 @@
       <div class="wrap signup">
         <h2>Jak się zapisać</h2>
         <ol class="steps">
-          <li><span class="n" aria-hidden="true">1</span><h3>Wyślij zgłoszenie</h3><p>Zostawiasz e-mail i wybierasz pakiet. To zajmuje minutę.</p></li>
+          <li><span class="n" aria-hidden="true">1</span><h3>Napisz do nas</h3><p>Podajesz w mailu imię i pakiet. To zajmuje minutę.</p></li>
           <li><span class="n" aria-hidden="true">2</span><h3>Potwierdzamy szczegóły</h3><p>Odpisujemy z terminem zajęć i danymi do przelewu. Poprosimy też o dane do faktury.</p></li>
           <li><span class="n" aria-hidden="true">3</span><h3>Opłać kurs</h3><p>Całość albo pierwsza z dwóch części. Po wpłacie masz miejsce w grupie.</p></li>
           <li><span class="n" aria-hidden="true">4</span><h3>Zaczynamy 22 stycznia</h3><p>Pierwsze zajęcia online, w piątek o 18:00.</p></li>
         </ol>
 
         <div class="signup-card" id="signup-card">
-          <form class="lead-form" id="lead-form" novalidate>
-            <h3 id="form-title" tabindex="-1">Zgłoszenie na kurs</h3>
-            <label for="lead-name">Imię<input id="lead-name" name="lead-name" type="text" autocomplete="given-name" required></label>
-            <label for="lead-email">E-mail<input id="lead-email" name="lead-email" type="email" autocomplete="email" required></label>
-            <label for="lead-phone">Telefon (opcjonalnie, oddzwonimy lub napiszemy na WhatsApp)<input id="lead-phone" name="lead-phone" type="tel" inputmode="tel" maxlength="16" autocomplete="tel"></label>
-            <label for="lead-plan">Pakiet
-              <select id="lead-plan" name="lead-plan">
+          <!-- The form is off until the seller's details are back; to restore it, see README, "Заявки" -->
+          <div class="lead-form" id="lead-mail">
+            <h3 id="form-title" tabindex="-1">Zapisz się mailem</h3>
+            <p>Napisz do nas, a odpiszemy w ciągu 2 dni roboczych.</p>
+            <label for="mail-plan">Pakiet
+              <select id="mail-plan">
                 <option>Jeszcze nie wiem</option>
                 <option>Standard</option>
                 <option>Plus</option>
@@ -472,13 +471,15 @@
               </select>
             </label>
             <p class="note" id="lead-test" hidden></p>
-            <p class="ref-note" id="ref-note" hidden>Masz zniżkę 50 zł z polecenia. Odejmiemy ją od ceny pakietu.</p>
-            <label class="hp" aria-hidden="true">Strona<input id="lead-site" name="lead-site" type="text" tabindex="-1" autocomplete="off"></label>
-            <label class="consent" for="lead-consent"><input id="lead-consent" name="lead-consent" type="checkbox"><span>Zgadzam się na kontakt w sprawie kursu: mailem, a jeśli podam numer, także telefonicznie lub przez WhatsApp. Szczegóły w polityce prywatności.</span></label>
-            <p class="err" id="lead-error" role="alert"></p>
-            <button type="submit" class="btn" id="lead-submit">Wyślij zgłoszenie</button>
-            <noscript><p class="notice">Formularz działa po włączeniu JavaScriptu w przeglądarce.</p></noscript>
-          </form>
+            <p class="ref-note" id="ref-note" hidden>Masz zniżkę 50 zł z polecenia. Podaj w mailu kod <b id="ref-code"></b>.</p>
+            <a class="btn" id="mail-write" href="mailto:kurs@dogadamos.com?subject=Kurs%20DELE%20B2">Napisz e-mail</a>
+            <p class="mail-or">Nie otwiera się poczta? Napisz na adres:</p>
+            <div class="share-row">
+              <input type="text" id="mail-address" value="kurs@dogadamos.com" readonly aria-label="Nasz adres e-mail">
+              <button type="button" class="btn small ghost" id="mail-copy" hidden>Kopiuj adres</button>
+            </div>
+            <p class="note" id="mail-said" role="status"></p>
+          </div>
         </div>
       </div>
     </section>
@@ -493,7 +494,7 @@
           <details open><summary>Co to jest DELE?</summary><p>To oficjalny dyplom potwierdzający poziom hiszpańskiego, wydawany w imieniu Ministerstwa Edukacji Hiszpanii. Zdajesz go raz i nie traci ważności.</p></details>
           <details><summary>Jaki poziom muszę mieć na starcie?</summary><p>B2. Kurs przygotowuje do samego egzaminu, nie podnosi poziomu języka. Jeśli nie masz pewności, zrób test poziomu na tej stronie.</p></details>
           <details><summary>Czy muszę zrobić test, żeby się zapisać?</summary><p>Nie. Test pomaga sprawdzić, czy masz już poziom B2, ale zapisać się możesz bez niego.</p></details>
-          <details><summary>Co, jeśli mój poziom jest niższy?</summary><p>Wyślij zgłoszenie, a w polu „Pakiet” zostaw „Jeszcze nie wiem”. Damy znać, jeśli otworzymy grupę na niższym poziomie.</p></details>
+          <details><summary>Co, jeśli mój poziom jest niższy?</summary><p>Napisz do nas i podaj wynik testu. Damy znać, jeśli otworzymy grupę na niższym poziomie.</p></details>
           <details><summary>Czym różnią się pakiety?</summary><p>Zajęcia w grupie i dostęp do platformy są te same. W pakiecie Plus lektorka sprawdza wszystkie Twoje teksty i nagrania. Premium dodaje indywidualną symulację egzaminu ustnego.</p></details>
           <details><summary>Kiedy są zajęcia?</summary><p>Raz w tygodniu, w piątki od 18:00 do 19:30. Zaczynamy 22 stycznia 2027, a kończymy 26 marca, tydzień przed egzaminem.</p></details>
           <details><summary>Czy egzamin jest w cenie kursu?</summary><p>Nie. Egzamin opłacasz osobno w centrum egzaminacyjnym Instituto Cervantes.</p></details>
@@ -501,8 +502,8 @@
           <details><summary>Jak działa platforma?</summary><p>To strona do ćwiczeń między zajęciami. Zakładasz konto, a my otwieramy Ci dostęp, gdy masz miejsce na kursie. Rozwiązujesz zadania na czas, nagrywasz wypowiedzi i wracasz do swoich wyników. Potrzebujesz tylko przeglądarki i mikrofonu.</p></details>
           <details><summary>W jakim języku są zajęcia?</summary><p>W całości po hiszpańsku, tak jak sam egzamin. Pytania organizacyjne możesz zadać po polsku.</p></details>
           <details><summary>Czy mogę zapłacić w częściach?</summary><p>Tak, w 2 równych częściach: pierwszą przed startem, drugą w połowie kursu. To 2 × 395 zł w pakiecie Standard, 2 × 495 zł w Plus i 2 × 945 zł w Premium. Do każdej wpłaty dostajesz osobną fakturę.</p></details>
-          <details><summary>Jak działa zniżka za polecenie?</summary><p>Po wysłaniu zgłoszenia dostajesz swój link. Kto zapisze się z niego na kurs, płaci 50 zł mniej. Gdy ta osoba opłaci kurs albo jego pierwszą część, Ty płacisz 100 zł mniej przy następnej wpłacie. Możesz polecić kurs kilku osobom, zniżki się sumują.</p></details>
-          <details><summary>Jak zapłacić?</summary><p>Płacisz przelewem na rachunek, który podajemy w odpowiedzi na zgłoszenie. Na każdą wpłatę dostajesz fakturę.</p></details>
+          <details><summary>Jak działa zniżka za polecenie?</summary><p>Swój link znajdziesz w profilu na platformie. Konto możesz założyć od razu. Kto zapisze się z niego na kurs, płaci 50 zł mniej. Gdy ta osoba opłaci kurs albo jego pierwszą część, Ty płacisz 100 zł mniej przy następnej wpłacie. Możesz polecić kurs kilku osobom, zniżki się sumują.</p></details>
+          <details><summary>Jak zapłacić?</summary><p>Płacisz przelewem na rachunek, który podajemy w odpowiedzi na Twój e-mail. Na każdą wpłatę dostajesz fakturę.</p></details>
           <details><summary>Co, jeśli grupa się nie zbierze?</summary><p>Zwracamy całą wpłatę na rachunek, z którego przyszła.</p></details>
           <details><summary>Ile osób jest w grupie?</summary><p>Najwyżej 10.</p></details>
         </div>
@@ -547,7 +548,7 @@
 
   <!-- Script -->
   <script src="analytics.js?v=20261228-8" defer></script>
-  <script src="script.js?v=20261229-1" defer></script>
+  <script src="script.js?v=20261229-2" defer></script>
 
 </body>
 

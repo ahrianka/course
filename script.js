@@ -38,6 +38,10 @@
   var signupCard = document.getElementById('signup-card');
   var leadForm = document.getElementById('lead-form');
   var planSelect = document.getElementById('lead-plan');
+  /* The e-mail card that replaces the form while the form is off */
+  var mailWrite = document.getElementById('mail-write');
+  var mailPlan = document.getElementById('mail-plan');
+  var mailAddress = document.getElementById('mail-address');
   var testNote = document.getElementById('lead-test');
 
   var now = new Date();
@@ -121,6 +125,7 @@
         var note = document.getElementById(id);
         if (note) note.hidden = false;
       });
+      paintMail();
     }).catch(function () { /* offline: the code still travels with the lead */ });
   })();
 
@@ -435,6 +440,7 @@
       testNote.textContent = 'Wynik testu: ' + state.score + '/' + QUESTIONS.length + ' (' + state.level + ').';
       testNote.hidden = false;
     }
+    paintMail();
 
     document.getElementById('result-title').focus({ preventScroll: true });
     keepCardInView();
@@ -445,6 +451,7 @@
     testRun = { n: testRun.n + 1, at: 0 };
     track('level_test_restart');
     if (testNote) testNote.hidden = true;
+    paintMail();
     renderQuiz(true);
     keepCardInView();
   }
@@ -591,15 +598,52 @@
       this.value = this.value.replace(/[^\d+\s]/g, '');
     });
 
-    /* Every link to the form remembers where the visitor came from;
-       the price buttons also pick the package */
-    document.querySelectorAll('a[href="#zapis"]').forEach(function (link) {
-      link.addEventListener('click', function () {
-        leadSource = resolveSource(link);
-        var plan = link.getAttribute('data-plan');
-        if (plan) planSelect.value = plan;
-        track('signup_click', { source: leadSource, plan: plan || 'none' });
-      });
+  }
+
+  /* Every link to the sign-up block remembers where the visitor came from;
+     the price buttons also pick the package */
+  document.querySelectorAll('a[href="#zapis"]').forEach(function (link) {
+    link.addEventListener('click', function () {
+      leadSource = resolveSource(link);
+      var plan = link.getAttribute('data-plan');
+      var select = planSelect || mailPlan;
+      if (plan && select) select.value = plan;
+      paintMail();
+      track('signup_click', { source: leadSource, plan: plan || 'none' });
+    });
+  });
+
+
+  /* ============================================
+     SIGN-UP BY E-MAIL — stands in for the form while the form is off.
+     The letter is already filled in: package, test result and referral code.
+     ============================================ */
+  function paintMail() {
+    if (!mailWrite) return;
+    var lines = ['Dzień dobry,', '', 'chcę zapisać się na kurs DELE B2.', '', 'Imię: ', 'Pakiet: ' + mailPlan.value];
+    if (state.score !== null) lines.push('Wynik testu na stronie: ' + state.score + '/' + QUESTIONS.length + ' (' + state.level + ')');
+    if (refCode) lines.push('Kod polecenia: ' + refCode);
+    mailWrite.href = 'mailto:' + mailAddress.value + '?subject=' + encodeURIComponent('Zapis na kurs DELE B2') +
+      '&body=' + encodeURIComponent(lines.join('\r\n') + '\r\n');
+    document.getElementById('ref-code').textContent = refCode;
+  }
+
+  if (mailWrite) {
+    var mailCopy = document.getElementById('mail-copy');
+    var mailSaid = document.getElementById('mail-said');
+    var mailEvent = function (choice) {
+      track('email_click', { source: leadSource, plan: mailPlan.value, level: state.level || 'bez testu', choice: choice });
+    };
+    paintMail();
+    mailPlan.addEventListener('change', function () { paintMail(); track('plan_change', { plan: mailPlan.value }); });
+    mailWrite.addEventListener('click', function () { mailEvent('write'); });
+    mailAddress.addEventListener('focus', function () { mailAddress.select(); });
+    mailCopy.hidden = false;
+    mailCopy.addEventListener('click', function () {
+      mailEvent('copy');
+      var manual = function () { mailAddress.focus(); mailAddress.select(); mailSaid.textContent = 'Zaznaczyliśmy adres. Skopiuj go z pola.'; };
+      if (!navigator.clipboard) { manual(); return; }
+      navigator.clipboard.writeText(mailAddress.value).then(function () { mailSaid.textContent = 'Adres skopiowany.'; }, manual);
     });
   }
 
@@ -613,7 +657,7 @@
     var href = link.getAttribute('href');
     var social = /(facebook|instagram|tiktok)\.com/.exec(href);
     if (social) track('social_click', { network: social[1] });
-    else if (href.indexOf('mailto:') === 0) track('email_click');
+    else if (href.indexOf('mailto:') === 0) { if (link !== mailWrite) track('email_click', { choice: 'footer' }); }
     else if (href.indexOf('platforma') === 0) track('login_click', { source: resolveSource(link) });
     else if (link.closest('.menu')) track('menu_click', { section: href.slice(1) });
     else if (href === '#sprawdz-poziom') track('level_test_click', { source: resolveSource(link) });
