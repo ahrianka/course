@@ -357,7 +357,14 @@ img.arch{display:block;width:100%;height:auto;object-fit:cover;background:#fff}
 .prices .btn{margin-top:4px}
 .prices .ticks{font-size:16px;font-weight:500;align-content:start}
 @media (min-width:900px){.prices{grid-template-columns:repeat(3,1fr);align-items:stretch}.prices>li{display:flex;flex-direction:column;align-items:stretch}.prices>li>.holiday-price{align-self:start}.prices>li .btn{margin-top:auto}}
-.fine{display:grid;gap:8px;font-size:14px;color:var(--soft);max-width:70ch}
+/* Warunki pod pakietami */
+.pay{display:grid;margin:0;padding:6px 22px;background:var(--sand);border-radius:20px}
+.pay div{padding:16px 0;border-top:1px solid var(--line)}
+.pay div:first-child{border-top:0}
+.pay dt{font-weight:700;font-size:17px;line-height:1.35}
+.pay dd{margin:6px 0 0;font-size:15px;line-height:1.55;color:var(--soft)}
+@media (min-width:640px){.pay{grid-template-columns:1fr 1fr;column-gap:44px}.pay div:nth-child(2){border-top:0}}
+@media (min-width:900px){.pay{grid-template-columns:repeat(4,1fr);column-gap:0;padding:26px 0}.pay div{padding:0 24px;border-top:0;border-left:1px solid var(--line)}.pay div:first-child{border-left:0}}
 
 /* Pytania, zakończenie, stopka */
 .faq{display:grid;gap:10px;max-width:760px}
