@@ -290,6 +290,14 @@
     'A1':  { title: 'Poziom A1', cta: 'Zostaw zgłoszenie', verdict: 'Todavía falta un poco. ¡Ánimo!', text: LOW_LEVEL_TEXT }
   };
 
+  /* While sign-up is closed (no sign-up card on the page) the result does not invite people to write */
+  if (!signupCard) {
+    LOW_LEVEL_TEXT = 'Ten kurs jest dla osób, które mają już poziom B2, a zajęcia są w całości po hiszpańsku.';
+    RESULTS['B1+'].text = 'Do B2 brakuje Ci niewiele. Ten kurs zakłada poziom B2.';
+    ['B1', 'A2', 'A1'].forEach(function (level) { RESULTS[level].text = LOW_LEVEL_TEXT; });
+    Object.keys(RESULTS).forEach(function (level) { RESULTS[level].cta = 'Zobacz ceny'; });
+  }
+
   var state = { view: 'quiz', i: 0, answers: [], score: null, level: null };
   var locked = false;
   var testRun = { n: 1, at: 0 }; /* which attempt, and the last question answered in it */
@@ -435,7 +443,7 @@
     paintDots();
 
     var result = RESULTS[state.level];
-    var cta = el('a', { 'class': 'btn', href: '#zapis', id: 'result-cta' }, result.cta);
+    var cta = el('a', { 'class': 'btn', href: signupCard ? '#zapis' : '#cena', id: 'result-cta' }, result.cta);
     cta.addEventListener('click', function () { leadSource = 'test'; });
     body.replaceChildren(
       checkedSheet(result),
