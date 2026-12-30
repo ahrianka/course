@@ -244,7 +244,7 @@ img.arch{display:block;width:100%;height:auto;object-fit:cover;background:#fff}
 @media (min-width:900px){.proof .wrap{grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);grid-template-areas:"fig copy";column-gap:64px;align-items:center}.proof-copy{grid-area:copy}.proof-copy p{font-size:18px}.paper-fig{grid-area:fig}}
 /* Two sheets on the same sand: keep them close */
 .block .who-for{padding-bottom:28px}
-.block.proof .wrap{padding-top:28px}
+.block.sand+.block.proof .wrap{padding-top:28px}
 
 /* Egzamin */
 .exam-plan{display:grid;gap:16px}
