@@ -1283,6 +1283,11 @@ create policy dele_rec_read on storage.objects for select to authenticated
 
 create or replace function public.ping() returns text language sql stable set search_path = '' as $$ select 'ok' $$;
 
+-- Нові таблиці й функції у public типово закриті для гостей і учнів: доступ щоразу даємо явно.
+alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated;
+alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated;
+alter default privileges for role postgres in schema public revoke execute on functions from anon, authenticated;
+alter default privileges for role postgres revoke execute on functions from public;
 revoke all on all functions in schema private from public, anon, authenticated;
 grant usage on schema private to authenticated;
 grant execute on function private.is_teacher(), private.can_hear(text), private.can_record(text), private.can_read_file(text), private.can_listen(text),

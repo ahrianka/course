@@ -6,6 +6,8 @@ import { FROM, TO } from './settings.ts';
 
 const ORIGINS = ['https://dogadamos.com', 'https://www.dogadamos.com'];
 const HOURLY_LIMIT = 40;
+// Форма на сайті вимкнена, тому заявки не приймаємо: інакше боти можуть слати їх сюди напряму. Повертаючи форму, поставити true і викласти функцію.
+const OPEN = false;
 const REST = `${Deno.env.get('SUPABASE_URL')}/rest/v1`;
 const DB = `${REST}/leads`;
 const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -76,6 +78,7 @@ Deno.serve(async (req: Request) => {
     catch (e) { console.error('lead: ref', String(e)); return reply({ ok: false }, 500); }
   }
   if (req.method !== 'POST') return reply({ ok: false, error: 'method' }, 405);
+  if (!OPEN) return reply({ ok: false, error: 'closed' }, 503);
 
   let d: Record<string, unknown>;
   try {
