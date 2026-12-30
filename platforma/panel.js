@@ -86,7 +86,7 @@ let section = '';
 onLang.where = () => section;
 onLang.ask = () => { if (unsaved && !confirmLeave()) return false; unsaved = false; return true; };
 // Списки живуть хвилину, роботи 15 секунд: учні здають їх без нас. Власна зміна стирає все одразу.
-const FRESH = 60000, forget = remembering({ t_me: FRESH, t_groups: FRESH, t_students: FRESH, t_library: FRESH, t_payments: FRESH, t_referrals: FRESH, t_works: 15000, t_content: 15000, t_tg_state: 15000, t_results: 15000, t_stats: 15000,
+const FRESH = 60000, forget = remembering({ t_me: FRESH, t_groups: FRESH, t_students: FRESH, t_library: FRESH, t_payments: FRESH, t_referrals: FRESH, t_works: 15000, t_content: 15000, t_ideas: 15000, t_tg_state: 15000, t_results: 15000, t_stats: 15000,
   t_storage: 0, t_unused: 0, t_tests: 0, t_attempt: 0, t_person: 0, t_given: 0, t_to_notify: 0 });
 // Дані розділу просимо ще до натискання, коли на нього навели мишу: тоді він відкривається одразу.
 const AHEAD = { list: () => [['t_me'], ['t_groups'], ['t_works', worksAsk()]], tests: () => [['t_me'], ['t_library']], groups: () => [['t_me'], ['t_students'], ['t_groups']],
