@@ -80,6 +80,7 @@ begin
 end $$;
 
 -- Вибір варіанта. Якщо він уже стоїть на іншому дні, записи міняються місцями; інакше попередній повертається в запас.
+-- body.extra перелічує платформи, де допис іде додатково до основного того дня: вибір його не чіпає.
 create or replace function public.t_pick_content(p_id uuid, p_day date, p_place text, p_ok boolean default true) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare r public.content_items; h uuid; old date; touched uuid[] := array[p_id]; swapped boolean := false;
@@ -92,11 +93,13 @@ begin
   if r.kind = 'post' and p_place = any(r.places) then old := coalesce(nullif(r.body->>p_place, '')::date, r.day); end if;
   if p_day is not null then
     for h in select c.id from public.content_items c where c.kind = 'post' and c.id <> p_id and c.format <> 'Сторіс' and p_place = any(c.places)
+      and position(p_place in coalesce(c.body->>'extra', '')) = 0
       and coalesce(nullif(c.body->>p_place, ''), c.day::text) = p_day::text order by c.created_at loop
       perform private.content_place(h, p_place, case when not swapped and old is not null and old <> p_day then old end, false);
       swapped := true; touched := touched || h;
     end loop;
   end if;
+  update public.content_items set body = body || jsonb_build_object('extra', btrim(replace(body->>'extra', p_place, ''))) where id = p_id and body ? 'extra';
   perform private.content_place(p_id, p_place, p_day, coalesce(p_ok, false));
   return (select jsonb_agg(private.content_json(c)) from public.content_items c where c.id = any(touched));
 end $$;

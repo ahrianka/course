@@ -55,9 +55,15 @@ async function contentMap() {
 
   // ---------- вибір: день, платформа, один дотик ----------
   const ORDER = Object.keys(PLACES), isOk = (x, p) => (' ' + (x.body.ok || '') + ' ').includes(' ' + p + ' ');
-  const holder = (d, p) => rows.find(x => x.kind === 'post' && x.format !== 'Сторіс' && x.places.includes(p) && whenOn(x, p) === d);
+  // Додатковий допис того дня не змагається за місце з основним: його лише показуємо поруч.
+  const isExtra = (x, p) => (' ' + (x.body.extra || '') + ' ').includes(' ' + p + ' ');
+  const standing = (d, p) => rows.filter(x => x.kind === 'post' && x.format !== 'Сторіс' && x.places.includes(p) && whenOn(x, p) === d);
+  const holder = (d, p) => standing(d, p).find(x => !isExtra(x, p));
   const settled = (d, p) => { const x = holder(d, p); return !!x && isOk(x, p); };
-  const monthDays = () => { const n = new Date(Date.UTC(+st.month.slice(0, 4), +st.month.slice(5), 0)).getUTCDate(); return Array.from({ length: n }, (_, i) => st.month + '-' + String(i + 1).padStart(2, '0')).filter(d => d >= today); };
+  // Місяць починаємо з першого дня, на який щось стоїть: порожні дні до старту вибору не потребують.
+  const firstDay = m => rows.filter(x => x.kind === 'post' && x.day).flatMap(datesOf).filter(d => d.slice(0, 7) === m && d >= today).sort()[0] || '';
+  const nextMonth = m => { const d = new Date(m + '-01T12:00Z'); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 7); };
+  const monthDays = () => { const n = new Date(Date.UTC(+st.month.slice(0, 4), +st.month.slice(5), 0)).getUTCDate(); return Array.from({ length: n }, (_, i) => st.month + '-' + String(i + 1).padStart(2, '0')).filter(d => d >= today && d >= firstDay(st.month)); };
   const openSlots = () => monthDays().flatMap(d => ORDER.map(p => [d, p])).filter(([d, p]) => !settled(d, p));
   const optionsOf = (d, p) => { const now = holder(d, p), list = [now, ...rows.filter(x => x.kind === 'post' && (' ' + (x.body.alt || '') + ' ').includes(' ' + p + ':' + d + ' ')), ...(ideas.get(d) || []).filter(x => x.body.for === p)].filter(Boolean);
     return [...new Map(list.map(x => [x.id, x])).values()].filter(x => x === now || !st.level || x.level === st.level || x.level === 'all'); };
@@ -68,7 +74,7 @@ async function contentMap() {
   const send = (x, d, p, ok) => { const go = sending.then(async () => { take(await rpc('t_pick_content', { p_id: x.id, p_day: d, p_place: p, p_ok: ok })); });
     sending = go.catch(() => {}); return go; };
   function goTo(d, p) { st.pickDay = d; st.pickPlace = p; st.month = d.slice(0, 7); draw(); const top = body.querySelector('.pick-head'); if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ behavior: 'instant' }); }
-  function onward(d, p) { const here = d + ORDER.indexOf(p), left = openSlots().filter(([a, b]) => !(a === d && b === p)); const next = left.find(([a, b]) => a + ORDER.indexOf(b) > here) || left[0]; if (next) goTo(...next); else draw(); }
+  function onward(d, p) { const here = d + ORDER.indexOf(p), left = openSlots().filter(([a, b]) => !(a === d && b === p)); const next = left.find(([a, b]) => a + ORDER.indexOf(b) > here) || left[0]; if (next) goTo(...next); else if (firstDay(nextMonth(st.month))) goTo(firstDay(nextMonth(st.month)), 'ig'); else draw(); }
   let undo = null;
   async function choose(x, d, p) {
     const was = holder(d, p), wasOk = !!was && isOk(was, p), old = x.kind === 'post' && x.places.includes(p) ? whenOn(x, p) : null;
@@ -81,12 +87,15 @@ async function contentMap() {
     catch (e) { undo = null; ({ rows } = await rpc('t_content').catch(() => ({ rows }))); goTo(d, p); toast(oops(e)); }
   }
   function pick() {
+    // Кінець місяця вже вибрано, а наступний чекає: одразу відкриваємо його.
+    if (!st.pickDay && !openSlots().length && firstDay(nextMonth(st.month))) st.month = nextMonth(st.month);
     const month = monthDays();
     if (!month.length) return h('p.nil', T('Цей місяць уже минув.'));
     if (!month.includes(st.pickDay)) { [st.pickDay, st.pickPlace] = openSlots()[0] || [month[0], 'ig']; }
     if (!st.pickPlace) st.pickPlace = 'ig';
-    const d = st.pickDay, p = st.pickPlace, i = month.indexOf(d), total = month.length * 3, left = openSlots().length, now = holder(d, p);
-    [d, month[i + 1]].filter(x => x && !ideas.has(x)).forEach(x => loadIdeas(x).then(() => { if (st.tab === 'posts' && st.view === 'pick' && (x === st.pickDay)) draw(); }).catch(e => { if (x === d) { ideas.set(x, []); toast(oops(e)); draw(); } }));
+    const before = plusDays(st.pickDay, -1), after = plusDays(st.pickDay, 1), hasBefore = month.includes(before) || !!firstDay(before.slice(0, 7)) && before >= firstDay(before.slice(0, 7)), hasAfter = month.includes(after) || !!firstDay(after.slice(0, 7));
+    const d = st.pickDay, p = st.pickPlace, total = month.length * 3, left = openSlots().length, now = holder(d, p);
+    [d, hasAfter && after].filter(x => x && !ideas.has(x)).forEach(x => loadIdeas(x).then(() => { if (st.tab === 'posts' && st.view === 'pick' && (x === st.pickDay)) draw(); }).catch(e => { if (x === d) { ideas.set(x, []); toast(oops(e)); draw(); } }));
     const shoots = inTime(rows.filter(x => x.kind === 'task' && x.format === 'Зйомка' && x.day)), film = of('posts').filter(x => x.kind === 'post' && x.day && byHanna(x));
     const load = shoots.map((s, n) => [s, film.filter(x => x.day >= s.day && (!shoots[n + 1] || x.day < shoots[n + 1].day)).length]);
     const option = x => {
@@ -98,15 +107,16 @@ async function contentMap() {
         x.body.hook && h('b', { lang: 'pl' }, x.body.hook), h('span.idea-name', x.title), x.body.why && h('small', x.body.why)),
         h('div.idea-end', h('button.linkbtn', { type: 'button', onclick: () => openItem(x) }, T('Сценарій')), h('label.move-label', T('Інший день'), move)));
     };
-    const list = optionsOf(d, p);
+    const list = optionsOf(d, p), also = standing(d, p).filter(x => x !== now);
     return h('div.chooser', h('div.pick-head',
       h('div.pick-sum', h('b', T('Обрано ') + (total - left) + T(' з ') + total), h('progress', { max: total, value: total - left, 'aria-label': T('Скільки обрано') }), h('span.soft', T('Знімає Аня: '), load.map(([s, n], k) => [k ? ', ' : '', dayShort(s.day), ' ', h(n > 8 ? 'b.err' : 'b', String(n))]))),
       load.some(([, n]) => n > 8) && h('p.soft', T('За одну зйомку реально зняти до 8 рилсів. Решту краще замінити готовими або додати зйомку.')),
-      h('div.pick-day', h('button.btn.small.ghost', { type: 'button', disabled: i < 1, 'aria-label': T('Попередній день'), onclick: () => goTo(month[i - 1], p) }, '←'), h('h2', dayName(d)), h('button.btn.small.ghost', { type: 'button', disabled: i > month.length - 2, 'aria-label': T('Наступний день'), onclick: () => goTo(month[i + 1], p) }, '→')),
+      h('div.pick-day', h('button.btn.small.ghost', { type: 'button', disabled: !hasBefore, 'aria-label': T('Попередній день'), onclick: () => goTo(before, p) }, '←'), h('h2', dayName(d)), h('button.btn.small.ghost', { type: 'button', disabled: !hasAfter, 'aria-label': T('Наступний день'), onclick: () => goTo(after, p) }, '→')),
       h('div.pick-places', { role: 'group', 'aria-label': T('Де') }, ORDER.map(q => h('button.on-' + q, { type: 'button', 'aria-pressed': String(q === p), onclick: () => goTo(d, q) }, PLACES[q], settled(d, q) ? ' ✓' : '')))),
       undo && h('p.undo', h('span', T('Обрано. '), undo.text), h('button.linkbtn', { type: 'button', onclick: async () => { const u = undo; undo = null; try { await u.back(); } catch (e) { toast(oops(e)); } goTo(u.d, u.p); } }, T('Скасувати'))),
       !left && h('p.notice', T('Усе обрано. Решту можна змінити будь-коли.')),
-      h('div.options', list.map(option)), !ideas.has(d) ? h('p.soft', T('Завантажуємо варіанти…')) : list.length < 2 && h('p.nil', T('Варіанти на цей день ще готуємо.')));
+      also.length > 0 && h('p.soft', T('Того дня виходить ще: '), also.map((x, k) => [k ? ', ' : '', h('button.linkbtn', { type: 'button', onclick: () => openItem(x) }, x.title)])),
+      h('div.options', list.map(option)), !ideas.has(d) ? h('p.soft', T('Завантажуємо варіанти…')) : !list.length && h('p.nil', T('Варіанти на цей день ще готуємо.')));
   }
 
   function days() {
@@ -184,7 +194,7 @@ async function contentMap() {
   }
   const closer = box => h('button.cross', { type: 'button', 'aria-label': T('Закрити'), onclick: () => box().leave() }, '×');
   function openItem(x) {
-    let box; const b = x.body, group = st.tab === 'posts' && st.view === 'pick' ? optionsOf(st.pickDay, st.pickPlace) : inTime(of(boardOf(x)).filter(fits)), spot = group.findIndex(y => y.id === x.id), go = n => group[spot + n] && openItem(group[spot + n]);
+    let box; const b = x.body, group = st.tab === 'posts' && st.view === 'pick' ? [...new Set([...optionsOf(st.pickDay, st.pickPlace), ...standing(st.pickDay, st.pickPlace)])] : inTime(of(boardOf(x)).filter(fits)), spot = group.findIndex(y => y.id === x.id), go = n => group[spot + n] && openItem(group[spot + n]);
     const part = (name, text, cls) => text && h('div' + (cls || ''), h('h3', name), h('p.pre', text));
     const stages = h('div.tabs', { role: 'group', 'aria-label': T('Стан') }), err = h('span.err', { role: 'alert' });
     const drawStages = () => stages.replaceChildren(...STAGES.map(s => h('button', { type: 'button', 'aria-pressed': s === x.status, onclick: async () => {
