@@ -25,6 +25,8 @@ const oops = e => e && e.say ? e.say
   : isCode(e, 'ref_used') ? T('Знижку вже враховано. Спершу поверніть суму.')
   : isCode(e, 'ref_refused') ? T('Не додано: цього друга вже хтось привів, він уже платив або сам привів цю людину.')
   : isCode(e, 'bad_referral') || isCode(e, 'ref_gone') ? T('Виберіть двох різних учнів або оновіть сторінку.')
+  : isCode(e, 'bad_content') ? T('Перевірте назву й дати: останній день не може бути раніше за перший.')
+  : isCode(e, 'content_gone') ? T('Цю тему вже хтось видалив. Оновіть сторінку.')
   : isCode(e, 'locked') ? T('Хтось щойно почав це завдання, тому кількість питань уже не змінити. Оновіть сторінку.')
   : isCode(e, 'already_started') ? T('Учень уже почав цей тест, тому забрати його не можна.')
   : isCode(e, 'not confirmed') ? T('Спершу підтвердьте пошту за посиланням із листа.')
@@ -84,11 +86,11 @@ let section = '';
 onLang.where = () => section;
 onLang.ask = () => { if (unsaved && !confirmLeave()) return false; unsaved = false; return true; };
 // Списки живуть хвилину, роботи 15 секунд: учні здають їх без нас. Власна зміна стирає все одразу.
-const FRESH = 60000, forget = remembering({ t_me: FRESH, t_groups: FRESH, t_students: FRESH, t_library: FRESH, t_payments: FRESH, t_referrals: FRESH, t_works: 15000, t_tg_state: 15000, t_results: 15000, t_stats: 15000,
+const FRESH = 60000, forget = remembering({ t_me: FRESH, t_groups: FRESH, t_students: FRESH, t_library: FRESH, t_payments: FRESH, t_referrals: FRESH, t_works: 15000, t_content: 15000, t_tg_state: 15000, t_results: 15000, t_stats: 15000,
   t_storage: 0, t_unused: 0, t_tests: 0, t_attempt: 0, t_person: 0, t_given: 0, t_to_notify: 0 });
 // Дані розділу просимо ще до натискання, коли на нього навели мишу: тоді він відкривається одразу.
 const AHEAD = { list: () => [['t_me'], ['t_groups'], ['t_works', worksAsk()]], tests: () => [['t_me'], ['t_library']], groups: () => [['t_me'], ['t_students'], ['t_groups']],
-  people: () => [['t_me'], ['t_students'], ['t_groups'], ['t_library']], pays: () => [['t_me'], ['t_students'], ['t_groups'], ['t_payments'], ['t_referrals'], ['t_tg_state']] };
+  people: () => [['t_me'], ['t_students'], ['t_groups'], ['t_library']], pays: () => [['t_me'], ['t_students'], ['t_groups'], ['t_payments'], ['t_referrals'], ['t_tg_state']], content: () => [['t_me'], ['t_content']] };
 // Миша, яка лише пролітає над меню, нічого не просить.
 let aim;
 const ahead = k => { clearTimeout(aim); aim = setTimeout(() => AHEAD[k]().forEach(([name, args]) => rpc(name, args).catch(() => {})), 80); };
@@ -104,7 +106,7 @@ function enter(on) {
 }
 function nav(on) {
   trip++; settle();
-  const tabs = [['list', T('Роботи'), list], ['tests', T('Матеріали'), tests], ['groups', T('Групи'), groups], ['people', me && me.is_admin ? T('Люди') : T('Учні'), people], ...(me && me.is_admin ? [['pays', T('Оплати'), pays]] : [])];
+  const tabs = [['list', T('Роботи'), list], ['tests', T('Матеріали'), tests], ['groups', T('Групи'), groups], ['people', me && me.is_admin ? T('Люди') : T('Учні'), people], ...(me && me.is_admin ? [['pays', T('Оплати'), pays]] : []), ['content', T('Контент'), contentMap]];
   bar.hidden = !on; section = on || '';
   const names = tabs.map(x => x[1]).join('|');
   if (bar.dataset.names !== names) { bar.dataset.names = names; bar.replaceChildren(...tabs.map(([k, name, go]) => h('button', { type: 'button', 'data-k': k, onpointerenter: () => ahead(k), onpointerleave: () => clearTimeout(aim), onclick: guard(async () => { const at = trip; await go(); if (trip <= at + 2) window.scrollTo(0, 0); }) }, name))); }
@@ -1333,7 +1335,7 @@ async function payPlan(who) {
   drawPeople(); split(2); window.scrollTo(0, 0);
 }
 
-trail.routes = { list: () => list(), work, tests, storage, create, edit, groups, group, people, person, pays, payPlan: () => payPlan(), results, stats };
+trail.routes = { list: () => list(), work, tests, storage, create, edit, groups, group, people, person, pays, payPlan: () => payPlan(), results, stats, content: contentMap };
 trail.passing = ['create', 'payPlan', 'group:'];
 trail.can = () => { if (unsaved && !confirmLeave()) return false; unsaved = false; return true; };
 (async () => {
@@ -1347,7 +1349,7 @@ trail.can = () => { if (unsaved && !confirmLeave()) return false; unsaved = fals
   trail.start('list');
   if (!data.session) { trail.put('replaceState', { i: trail.now.i, name: 'list', args: [] }); return login(); }
   const stay = trail.now.name !== 'list' && !trail.passing.includes(trail.key(trail.now.name, trail.now.args)) && !trail.passing.includes(trail.now.name);
-  const go = { tests, groups, people, pays }[cameBack];
+  const go = { tests, groups, people, pays, content: contentMap }[cameBack];
   if (!go && !stay) return list();
   try { me = await rpc('t_me'); } catch (e) { return list(); }
   if (stay) { signedIn(true); brand.href = './panel.html'; return trail.routes[trail.now.name](...trail.now.args); }
