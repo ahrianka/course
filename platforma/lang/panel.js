@@ -1,6 +1,13 @@
 // Панель польською й іспанською. Ключ це текст із panel.js, мова за замовчуванням українська. Нова мова це ще один такий словник.
 window.TEXTS = {
   pl: {
+    'Сценарії': 'Scenariusze',
+    'Без зйомки': 'Bez nagrania',
+    'Вихід: ': 'Publikacja: ',
+    'Що додаємо в монтажі': 'Co dodajemy w montażu',
+    'Що каже й показує Аня': 'Co mówi i pokazuje Hanna',
+    'Де й коли': 'Gdzie i kiedy',
+    'Вкажіть дату для кожної вибраної платформи.': 'Podaj datę dla każdej wybranej platformy.',
     'Для всіх': 'Dla wszystkich',
     'Побачили': 'Zobaczyli',
     'Людина вперше бачить нас і зупиняється на користі.': 'Ktoś widzi nas pierwszy raz i zatrzymuje się, bo to przydatne.',
@@ -674,6 +681,13 @@ window.TEXTS = {
     '»': '”'
   },
   es: {
+    'Сценарії': 'Guiones',
+    'Без зйомки': 'Sin grabación',
+    'Вихід: ': 'Publicación: ',
+    'Що додаємо в монтажі': 'Qué añadimos en el montaje',
+    'Що каже й показує Аня': 'Qué dice y muestra Hanna',
+    'Де й коли': 'Dónde y cuándo',
+    'Вкажіть дату для кожної вибраної платформи.': 'Indica la fecha de cada plataforma elegida.',
     'Для всіх': 'Para todos',
     'Побачили': 'Nos ven',
     'Людина вперше бачить нас і зупиняється на користі.': 'Alguien nos ve por primera vez y se detiene porque le resulta útil.',

@@ -58,7 +58,9 @@ begin
     if p ? 'places' then r.places := array(select distinct jsonb_array_elements_text(p->'places') order by 1); end if;
     if p ? 'body' then
       for k in select jsonb_object_keys(p->'body') loop
-        if k not in ('hook', 'about', 'why', 'timing', 'caption', 'who', 'gate', 'daily', 'audience', 'stop', 'file', 'note') then raise exception 'bad_content'; end if;
+        if k not in ('hook', 'about', 'why', 'timing', 'caption', 'who', 'gate', 'daily', 'audience', 'stop', 'file', 'note', 'script', 'edit', 'ig', 'tt', 'fb') then raise exception 'bad_content'; end if;
+        -- ig, tt, fb: своя дата виходу на цій платформі, якщо вона не збігається зі спільною day.
+        if k in ('ig', 'tt', 'fb') and nullif(p->'body'->>k, '') is not null then perform (p->'body'->>k)::date; end if;
       end loop;
       r.body := r.body || (p->'body');
     end if;
