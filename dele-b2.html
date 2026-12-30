@@ -45,7 +45,7 @@
   <!-- Styles -->
   <!-- Holiday look: on through 6 January 2027, then switches itself off -->
   <script>if (new Date() < new Date(2027, 0, 7)) document.documentElement.classList.add('festive');</script>
-  <link rel="stylesheet" href="styles.css?v=20261229-15">
+  <link rel="stylesheet" href="styles.css?v=20261230-1">
 
   <!-- JSON-LD Structured Data -->
   <script type="application/ld+json">
@@ -149,7 +149,6 @@
     <!-- ============================================
          LEVEL TEST
          ============================================ -->
-    <!-- TEST-OFF: the level test is switched off. How to put it back: README, "Тест рівня"
     <section class="block" id="sprawdz-poziom">
       <div class="wrap split">
         <div class="text">
@@ -193,7 +192,6 @@
         </div>
       </div>
     </section>
-    TEST-OFF end -->
 
     <!-- ============================================
          FOR WHOM
@@ -242,9 +240,68 @@
     </section>
 
     <!-- ============================================
+         PRICE — three packages
+         ============================================ -->
+    <section class="block" id="cena">
+      <div class="wrap">
+        <h2>Cena</h2>
+        <p class="lead">W każdym pakiecie masz te same zajęcia w grupie i dostęp do platformy. Pakiety różni to, ile indywidualnej pracy z lektorką dostajesz.</p>
+        <ul class="prices">
+          <li>
+            <h3>Standard</h3>
+            <p class="fest holiday-price">Cena świąteczna</p>
+            <p class="sum">790&nbsp;zł <span>albo 2&nbsp;×&nbsp;395&nbsp;zł</span></p>
+            <p class="next-price">Od kolejnej grupy 1050 zł</p>
+            <p>Kurs w grupie.</p>
+            <ul class="ticks">
+              <li>10 zajęć na żywo po 90 minut</li>
+              <li>Materiały do każdej części egzaminu</li>
+              <li>Platforma z zadaniami, które przydziela lektorka</li>
+              <li>Wskazówki, jak rozwiązywać każde zadanie</li>
+              <li>Omówienie błędów w grupie</li>
+              <li>Próbny egzamin z omówieniem w grupie</li>
+              <li>Nagranie zajęć, jeśli Cię na nich nie było</li>
+            </ul>
+            <a class="btn ghost" href="#zapis" data-plan="Standard">Wybieram Standard</a>
+          </li>
+          <li class="main">
+            <span class="tag">Polecany</span>
+            <h3>Plus</h3>
+            <p class="fest holiday-price">Cena świąteczna</p>
+            <p class="sum">990&nbsp;zł <span>albo 2&nbsp;×&nbsp;495&nbsp;zł</span></p>
+            <p class="next-price">Od kolejnej grupy 1300 zł</p>
+            <p>Wszystko z pakietu Standard, a do tego:</p>
+            <ul class="ticks">
+              <li>Wszystkie Twoje teksty sprawdzone z poprawkami</li>
+              <li>Wszystkie Twoje nagrania wypowiedzi ustnych sprawdzone przez lektorkę</li>
+            </ul>
+            <a class="btn" href="#zapis" data-plan="Plus">Wybieram Plus</a>
+          </li>
+          <li>
+            <h3>Premium</h3>
+            <p class="fest holiday-price">Cena świąteczna</p>
+            <p class="sum">1890&nbsp;zł <span>albo 2&nbsp;×&nbsp;945&nbsp;zł</span></p>
+            <p class="next-price">Od kolejnej grupy 2500 zł</p>
+            <p>Wszystko z pakietu Plus, a do tego:</p>
+            <ul class="ticks">
+              <li>Indywidualna symulacja egzaminu ustnego z lektorką, z oceną według kryteriów DELE</li>
+            </ul>
+            <a class="btn ghost" href="#zapis" data-plan="Premium">Wybieram Premium</a>
+          </li>
+        </ul>
+        <dl class="pay">
+          <div><dt>Całość albo dwie wpłaty</dt><dd>Płacisz wszystko przed startem albo połowę przed startem i połowę w środku kursu.</dd></div>
+          <div><dt>Miejsce w grupie</dt><dd>Masz je po pierwszej wpłacie. Płacisz przelewem i zawsze dostajesz fakturę.</dd></div>
+          <div><dt>Zwrot pieniędzy</dt><dd>Jeśli grupa się nie zbierze, oddajemy całą wpłatę.</dd></div>
+          <div><dt>Egzamin płatny osobno</dt><dd>Zapisy na sesję 2 kwietnia trwają do 10 lutego 2027.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- ============================================
          THE EXAM
          ============================================ -->
-    <section class="block" id="egzamin">
+    <section class="block sand" id="egzamin">
       <div class="wrap">
         <h2>Jak wygląda egzamin DELE B2</h2>
         <div class="exam-grid">
@@ -279,7 +336,7 @@
     <!-- ============================================
          COURSE PLAN
          ============================================ -->
-    <section class="block sand" id="plan">
+    <section class="block" id="plan">
       <div class="wrap">
         <h2>Program kursu: 10 zajęć</h2>
         <p class="lead">Każdą z czterech części egzaminu ćwiczymy dwa razy.</p>
@@ -297,7 +354,7 @@
     <!-- ============================================
          TEACHER
          ============================================ -->
-    <section class="block" id="lektorka">
+    <section class="block sand" id="lektorka">
       <div class="wrap">
         <h2>Kto prowadzi kurs</h2>
         <div class="teacher">
@@ -360,65 +417,6 @@
             <li><img src="assets/platforma-wynik-375.webp?v=3" srcset="assets/platforma-wynik-375.webp?v=3 375w, assets/platforma-wynik-750.webp?v=3 750w" sizes="(min-width:900px) 220px, 232px" alt="Wynik próbnego egzaminu z progiem 30 punktów w każdej grupie" width="375" height="700" loading="lazy"><p>Wynik i próg zaliczenia</p></li>
           </ul>
         </div>
-      </div>
-    </section>
-
-    <!-- ============================================
-         PRICE — three packages
-         ============================================ -->
-    <section class="block" id="cena">
-      <div class="wrap">
-        <h2>Cena</h2>
-        <p class="lead">W każdym pakiecie masz te same zajęcia w grupie i dostęp do platformy. Pakiety różni to, ile indywidualnej pracy z lektorką dostajesz.</p>
-        <ul class="prices">
-          <li>
-            <h3>Standard</h3>
-            <p class="fest holiday-price">Cena świąteczna</p>
-            <p class="sum">790&nbsp;zł <span>albo 2&nbsp;×&nbsp;395&nbsp;zł</span></p>
-            <p class="next-price">Od kolejnej grupy 1050 zł</p>
-            <p>Kurs w grupie.</p>
-            <ul class="ticks">
-              <li>10 zajęć na żywo po 90 minut</li>
-              <li>Materiały do każdej części egzaminu</li>
-              <li>Platforma z zadaniami, które przydziela lektorka</li>
-              <li>Wskazówki, jak rozwiązywać każde zadanie</li>
-              <li>Omówienie błędów w grupie</li>
-              <li>Próbny egzamin z omówieniem w grupie</li>
-              <li>Nagranie zajęć, jeśli Cię na nich nie było</li>
-            </ul>
-            <a class="btn ghost" href="#zapis" data-plan="Standard">Wybieram Standard</a>
-          </li>
-          <li class="main">
-            <span class="tag">Polecany</span>
-            <h3>Plus</h3>
-            <p class="fest holiday-price">Cena świąteczna</p>
-            <p class="sum">990&nbsp;zł <span>albo 2&nbsp;×&nbsp;495&nbsp;zł</span></p>
-            <p class="next-price">Od kolejnej grupy 1300 zł</p>
-            <p>Wszystko z pakietu Standard, a do tego:</p>
-            <ul class="ticks">
-              <li>Wszystkie Twoje teksty sprawdzone z poprawkami</li>
-              <li>Wszystkie Twoje nagrania wypowiedzi ustnych sprawdzone przez lektorkę</li>
-            </ul>
-            <a class="btn" href="#zapis" data-plan="Plus">Wybieram Plus</a>
-          </li>
-          <li>
-            <h3>Premium</h3>
-            <p class="fest holiday-price">Cena świąteczna</p>
-            <p class="sum">1890&nbsp;zł <span>albo 2&nbsp;×&nbsp;945&nbsp;zł</span></p>
-            <p class="next-price">Od kolejnej grupy 2500 zł</p>
-            <p>Wszystko z pakietu Plus, a do tego:</p>
-            <ul class="ticks">
-              <li>Indywidualna symulacja egzaminu ustnego z lektorką, z oceną według kryteriów DELE</li>
-            </ul>
-            <a class="btn ghost" href="#zapis" data-plan="Premium">Wybieram Premium</a>
-          </li>
-        </ul>
-        <dl class="pay">
-          <div><dt>Całość albo dwie wpłaty</dt><dd>Płacisz wszystko przed startem albo połowę przed startem i połowę w środku kursu.</dd></div>
-          <div><dt>Miejsce w grupie</dt><dd>Masz je po pierwszej wpłacie. Płacisz przelewem i zawsze dostajesz fakturę.</dd></div>
-          <div><dt>Zwrot pieniędzy</dt><dd>Jeśli grupa się nie zbierze, oddajemy całą wpłatę.</dd></div>
-          <div><dt>Egzamin płatny osobno</dt><dd>Zapisy na sesję 2 kwietnia trwają do 10 lutego 2027.</dd></div>
-        </dl>
       </div>
     </section>
 
@@ -513,10 +511,8 @@
           <div>
             <div class="faq-group">
               <h3>Poziom</h3>
-              <details><summary>Jaki poziom muszę mieć na starcie?</summary><p>B2. Na zajęciach ćwiczymy zadania egzaminacyjne, więc ten poziom trzeba mieć już na starcie. Nie masz pewności? Napisz do nas.</p></details>
-              <!-- TEST-OFF before: Nie masz pewności? Zrób test na tej stronie. Nie jest obowiązkowy. -->
-              <details><summary>Co, jeśli mój poziom jest niższy?</summary><p>Napisz do nas i powiedz, na jakim poziomie jesteś. Damy znać, jeśli otworzymy grupę na niższym poziomie.</p></details>
-              <!-- TEST-OFF before: Napisz do nas i podaj wynik testu. Damy znać, jeśli otworzymy grupę na niższym poziomie. -->
+              <details><summary>Jaki poziom muszę mieć na starcie?</summary><p>B2. Na zajęciach ćwiczymy zadania egzaminacyjne, więc ten poziom trzeba mieć już na starcie. Nie masz pewności? Zrób test na tej stronie. Nie jest obowiązkowy.</p></details>
+              <details><summary>Co, jeśli mój poziom jest niższy?</summary><p>Napisz do nas i podaj wynik testu. Damy znać, jeśli otworzymy grupę na niższym poziomie.</p></details>
             </div>
             <div class="faq-group">
               <h3>Pakiety i płatność</h3>
@@ -539,7 +535,7 @@
         <h2>Zaczynamy 22 stycznia</h2>
         <p class="final-sub">10 zajęć online przed egzaminem DELE&nbsp;B2.<br>W grupie jest najwyżej 10 osób.</p>
         <a class="btn" href="#zapis">Zapisz się na kurs</a>
-        <!-- TEST-OFF <a class="alt" href="#sprawdz-poziom">albo najpierw zrób test poziomujący</a> -->
+        <a class="alt" href="#sprawdz-poziom">albo najpierw zrób test poziomujący</a>
       </div>
     </section>
 

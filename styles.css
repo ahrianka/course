@@ -440,7 +440,7 @@ a,button,summary,label,input{-webkit-tap-highlight-color:transparent}
 @media (min-width:900px){.block .signup{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"head card" "how card";grid-template-rows:auto 1fr;column-gap:56px;align-items:start}.signup-card{padding:32px 30px}}
 
 /* Referrals: the block after the prices, the friend's discount and the link after the form */
-#polec .wrap{padding-top:0}
+
 .refer{display:grid;gap:26px;padding:28px 22px;border-radius:28px;background:var(--sun-tint)}
 .refer h2{max-width:none}
 .refer-top{display:grid;gap:22px}
