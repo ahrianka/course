@@ -84,6 +84,9 @@ const trail = {
   }
 };
 // Мова, якою людина увійшла, лишається й далі: інакше панель і кабінет відкрилися б різними мовами.
+// Нова реєстрація закрита з 30.12.2026, доки немає політики приватності. Щоб відкрити: true тут і «Allow new users to sign up» у Supabase.
+// Вхід, запрошення з Supabase і відновлення пароля працюють незалежно від цього.
+const SIGNUP_OPEN = false;
 const keepLang = () => { try { if (!localStorage.getItem('lang')) localStorage.setItem('lang', LANG); } catch (e) { /* сховище заборонене */ } };
 
 async function rpc(name, args) {

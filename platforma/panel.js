@@ -951,7 +951,7 @@ async function edit(id, part) {
       groups.length ? picker({ items: groups.map(g => ({ id: g.id, label: g.name, sub: T('учнів: ') + g.members.length })), was: given.teams, now: wanted.teams, edit: true, change: touch, hint: T('Знайти групу'), none: T('Жодній групі ще не дано.') }) : h('p', T('Груп ще немає.'))),
     h('section.card', h('h2', T('Окремі люди')), picker({ was: given.men, now: wanted.men, edit: true, change: touch, hint: T('Знайти за ім’ям чи поштою'), none: T('Нікому ще не дано.'),
       items: people.map(p => { const a = had.get(p.id); return { id: p.id, label: nameOf(p), sub: p.email + (p.is_teacher ? T(', викладач') : p.access ? '' : T(', доступ закрито')), tag: a && h('span.state.none', STATE(a, m.kind)), fixed: !!a && (a.started || a.status !== 'in_progress') }; }) }),
-      h('p.soft', me.is_admin ? T('Немає потрібної людини? Надішліть їй адресу ') + new URL('./', location.href).href + T('. Вона з’явиться тут, коли зареєструється й підтвердить пошту.') : T('Тут лише учні ваших груп. Додати людину в групу може адміністратор.'))),
+      h('p.soft', me.is_admin && !SIGNUP_OPEN ? T('Нова реєстрація тимчасово закрита. Людину можна додати запрошенням із Supabase.') : me.is_admin ? T('Немає потрібної людини? Надішліть їй адресу ') + new URL('./', location.href).href + T('. Вона з’явиться тут, коли зареєструється й підтвердить пошту.') : T('Тут лише учні ваших груп. Додати людину в групу може адміністратор.'))),
     me.is_admin && h('details', h('summary', T('Відкрити для всіх, хто знає код')), h('section.card', h('p', T('Тоді це бачать усі зареєстровані, а відкрити можна лише з кодом.')),
       h('label.write', T('Код доступу'), h('input', { type: 'text', value: m.code, minlength: 6, autocomplete: 'off', oninput: ev => { m.code = ev.target.value; touch(); } })),
       act(m.open ? T('Закрити вхід за кодом') : T('Відкрити за кодом'), async () => { if (unsaved && !await save()) return; await rpc('t_set_open', { p_test: id, p_open: !m.open }); await edit(id, 'who'); }, '.ghost')))];
@@ -1181,7 +1181,7 @@ async function people() {
     tabs: admin ? [['all', T('Усі'), () => true], ['shut', T('Чекають доступу'), p => isStudent(p) && !p.access], ['students', T('Учні'), isStudent], ['alone', T('Без групи'), p => isStudent(p) && !of.get(p.id).length], ['teachers', T('Викладачі'), p => p.is_teacher]] : null,
     filters: [{ key: 'group', label: T('Група'), list: groupList, is: (p, v) => of.get(p.id).some(g => g.id === v) }] });
   show(nav('people'), h('h1', admin ? T('Люди') : T('Учні')), all,
-    admin && h('p.soft', T('Немає потрібної людини? Надішліть їй адресу '), h('b', new URL('./', location.href).href), T('. Вона з’явиться тут, коли зареєструється й підтвердить пошту.'), ' ', T('Поки доступ закритий, людина бачить лише повідомлення, що кабінет ще не відкрито.')),
+    admin && h('p.soft', SIGNUP_OPEN ? [T('Немає потрібної людини? Надішліть їй адресу '), h('b', new URL('./', location.href).href), T('. Вона з’явиться тут, коли зареєструється й підтвердить пошту.')] : T('Нова реєстрація тимчасово закрита. Людину можна додати запрошенням із Supabase.'), ' ', T('Поки доступ закритий, людина бачить лише повідомлення, що кабінет ще не відкрито.')),
     !everyone.length && h('div.empty', h('h2', admin ? T('Ще ніхто не зареєструвався.') : T('Учнів ще немає')), !admin && h('p', T('Групу й учнів вам призначає адміністратор. Завдання можна створювати вже зараз.'))));
 }
 

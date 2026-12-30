@@ -50,6 +50,7 @@ onLang.where = () => opened0;
 // Логотип веде на головний екран людини: гостя на сайт курсу, учня до його завдань, викладача в панель.
 const brandTo = href => { document.querySelector('.brand').href = href; };
 function auth(mode, note) {
+  if (mode === 'signup' && !SIGNUP_OPEN) mode = 'login';
   trail.step('auth', mode); paused = '';
   opened0 = mode; brandTo('../'); statsReady();
   const signup = mode === 'signup';
@@ -74,7 +75,7 @@ function auth(mode, note) {
       if (!data.session) return confirmEmail(email, T('Wysłaliśmy wiadomość na ') + email + '.');
       home();
     }, oops),
-    h('button.linkbtn', { type: 'button', onclick: () => auth(signup ? 'login' : 'signup') }, signup ? T('Mam już konto') : T('Zarejestruj się')),
+    SIGNUP_OPEN && h('button.linkbtn', { type: 'button', onclick: () => auth(signup ? 'login' : 'signup') }, signup ? T('Mam już konto') : T('Zarejestruj się')),
     !signup && h('button.linkbtn', { type: 'button', onclick: () => forgot() }, T('Nie pamiętam hasła')), cookieButton()));
 }
 function confirmEmail(email, text) {
