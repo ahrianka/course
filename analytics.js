@@ -9,7 +9,9 @@
   'use strict';
 
   /* Container ID from Google Tag Manager, looks like GTM-XXXXXXX */
-  var GTM_ID = 'GTM-WMZVNCV3';
+  /* OFF since 30.12.2026, until the privacy policy is published. To switch back on: put 'GTM-WMZVNCV3'
+     here, raise ?v= of this file in the pages and allow the Google and Meta hosts in _headers (see README). */
+  var GTM_ID = '';
 
   /* Where the script runs, from data-mode on its tag:
      (none)   the course page: starts by itself;
@@ -96,7 +98,12 @@
     return location.origin + location.pathname + (query ? '?' + query : '');
   }
 
-  if (!GTM_ID) return;
+  if (!GTM_ID) {
+    /* Off: forget the choice and the cookies of those who agreed earlier; they will be asked again */
+    try { localStorage.removeItem(KEY); } catch (e) { /* storage is off */ }
+    clearCookies(/^(_ga|_gcl|_gac|_fbp$|_fbc$)/);
+    return;
+  }
 
   function readChoice() {
     try {

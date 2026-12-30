@@ -92,15 +92,21 @@
 
   /* ============================================
      REFERRAL — ?r=CODE in the address: the friend pays 50 zł less.
-     The code is kept for 60 days, so the discount survives closing the page. It is taken out of the
+     The code can be kept in the browser for REF_DAYS, so that the discount survives closing the page.
+     0 = not kept: it works only while the page is open. It was 60 until 30.12.2026; put it back when the
+     privacy policy is published. The code is taken out of the
      address, so it does not reach analytics and is not passed on by copying the link.
      The discount is promised only after the server has confirmed the code.
      ============================================ */
   var REF_KEY = 'polecenie';
+  var REF_DAYS = 0;
   var REF_SHAPE = /^[A-HJKMNP-Z2-9]{6}$/;
   var refCode = '';
 
   (function readReferral() {
+    try {
+      if (!REF_DAYS) localStorage.removeItem(REF_KEY);
+    } catch (e) { /* storage is off */ }
     try {
       var address = new URL(window.location.href);
       var fresh = (address.searchParams.get('r') || '').trim().toUpperCase();
@@ -110,10 +116,10 @@
       }
       if (REF_SHAPE.test(fresh)) {
         refCode = fresh;
-        try { localStorage.setItem(REF_KEY, JSON.stringify({ code: fresh, at: Date.now() })); } catch (e) { /* storage is off */ }
+        if (REF_DAYS) try { localStorage.setItem(REF_KEY, JSON.stringify({ code: fresh, at: Date.now() })); } catch (e) { /* storage is off */ }
       } else {
         var kept = JSON.parse(localStorage.getItem(REF_KEY) || 'null');
-        if (kept && REF_SHAPE.test(kept.code) && Date.now() - kept.at < 60 * 864e5) refCode = kept.code;
+        if (kept && REF_SHAPE.test(kept.code) && Date.now() - kept.at < REF_DAYS * 864e5) refCode = kept.code;
         else if (kept) localStorage.removeItem(REF_KEY);
       }
     } catch (e) { /* no code, no discount */ }
