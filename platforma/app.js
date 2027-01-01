@@ -765,12 +765,36 @@ async function result(id) {
   const rubric = s => h('ul.rubric', CRITERIA[s].map((c, i) => h('li', h('span', c), h('b', x[s].rubric['c' + (i + 1)] + ' / 3'))));
   const marks = s => h('ol.marks', Object.entries(r.marks[s] || {}).sort((a, b) => a[0] - b[0]).map(([n, m]) =>
     h('li' + (m.ok ? '.ok' : '.no'), h('b', n), h('span', m.answer || T('brak')), h('span', m.ok ? T('dobrze') : T('źle')))));
+  // Розбір: завдання з відповіддю учня й правильною. Ключ сервер віддає лише разом з опублікованим результатом.
+  const review = s => {
+    const sec = (r.content || {})[s], key = (r.keys || {})[s] || {}, mine = n => ((r.marks[s] || {})[n] || {}).answer;
+    if (!sec) return [];
+    const S = { s, c: sec, answers: {}, set() {} };
+    // Без підписів біля літер показуємо лише відповідь учня й правильну.
+    const given = (n, o) => h('ul.given', o.filter(([v, l]) => l || v === key[n] || v === mine(n)).map(([v, l]) => { const good = v === key[n], own = v === mine(n);
+      return h('li' + (good ? '.ok' : own ? '.no' : ''), h('b', v), h('span', l === v ? '' : l || ''), (good || own) && h('small', { lang: LANG }, good && own ? T('Twoja odpowiedź, dobrze') : good ? T('Poprawna odpowiedź') : T('Twoja odpowiedź'))); }),
+      !mine(n) && h('li.none', h('small', { lang: LANG }, T('Nie było odpowiedzi'))));
+    const asked = (n, text, o, over) => h('div.asked', over && h('p.qh', over), h('p', h('b', n + '. '), text), given(n, o));
+    const draw = (b, i) => {
+      if (b.t === 'choice') return b.items.map(q => asked(q.n, q.q, q.o, q.h));
+      if (b.t === 'grid') return [b.example && h('p.example', b.example), b.items.map(q => asked(q.n, q.q, b.o))];
+      if (b.t !== 'gaps') return block(S, b, i);
+      const opts = n => b.items && !b.from ? b.items.find(q => q.n === n).o : b.o, name = (n, v) => (opts(n).find(o => o[0] === v) || [])[1] || v;
+      return [h('article.reading.filled', b.title && h('h3', b.title), b.p.map(p => h('p', p.split(/(\[\[\d+\]\])/).map(t => {
+        const m = t.match(/^\[\[(\d+)\]\]$/); if (!m) return t;
+        const n = +m[1], own = mine(n);
+        return [h('sup', String(n)), own && own !== key[n] && [h('s', name(n, own)), ' '], h('mark', name(n, key[n]))];
+      })))), b.items && !b.from && b.items.map(q => asked(q.n, '', q.o))];
+    };
+    return sec.tasks.map((t, i) => { const q = allQuestions({ tasks: [t] }); return q.length > 0 && h('details.heard.review', h('summary', T('Pytania i odpowiedzi'), (t.title || sec.tasks.length > 1) && ': ' + (t.title || 'Tarea ' + (i + 1)),
+      h('small', ' ' + q.filter(y => mine(y.n) === key[y.n]).length + '/' + q.length)), h('div.side', { lang: 'es' }, t.intro && h('p.intro', t.intro), t.blocks.map(b => draw(b, i)))); });
+  };
   const auto = s => [x[s].total > 0 ? h('p', T('Dobre odpowiedzi: ') + x[s].correct + T(' z ') + x[s].total) : h('p', T('Bez pytań.')), marks(s)];
   // Тексти записів. Згорнуті, щоб спершу було видно бали.
   const heard = s => ((r.transcripts || {})[s] || []).map((t, i, all) => h('details.heard', h('summary', T('Tekst nagrania'), all.length > 1 && ': ' + t.title,
     t.from && h('small', ' ' + (t.from === t.to ? T('pytanie ') + t.from : T('pytania ') + t.from + '–' + t.to))), h('div.reading', { lang: 'es' }, script(t.text))));
   const body = {
-    lectura: () => auto('lectura'), auditiva: () => [auto('auditiva'), heard('auditiva')],
+    lectura: () => [auto('lectura'), review('lectura')], auditiva: () => [auto('auditiva'), review('auditiva'), heard('auditiva')],
     escrita: () => [rubric('escrita'), heard('escrita'), r.comments && r.comments.escrita && h('blockquote.hand', r.comments.escrita), r.letter && h('details', h('summary', T('Twój tekst')), h('p.pre', { lang: 'es' }, r.letter))],
     oral: () => [rubric('oral'), r.comments && r.comments.oral && h('blockquote.hand', r.comments.oral)]
   };

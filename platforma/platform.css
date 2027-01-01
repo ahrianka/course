@@ -488,6 +488,17 @@ div.tries{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 .heard summary{padding:12px 0;font-weight:600;cursor:pointer}
 .heard summary small{color:var(--soft);font-weight:500}
 .heard .reading{margin-bottom:14px}
+/* Розбір тесту: питання, відповідь учня й правильна */
+.review>.side{padding-bottom:16px}
+.asked{display:grid;gap:8px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:#fff}
+.given{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.given li{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:7px 12px;border-radius:10px;font-size:16px;line-height:1.45}
+.given li>span{flex:1 1 12ch;min-width:0;overflow-wrap:anywhere}
+.given small{font-weight:600;font-size:13px}
+.given .ok{background:var(--ok-tint)}.given .no{background:var(--red-tint)}
+.filled p{line-height:1.9}.filled sup{font-weight:700;margin-right:3px;color:var(--soft)}
+.filled mark{background:var(--ok-tint);text-decoration:none;cursor:auto;padding:1px 6px;border-radius:6px;font-weight:600}
+.filled s{background:var(--red-tint);padding:1px 6px;border-radius:6px}
 .tries details{padding:12px 16px;background:var(--sand);border-radius:14px}
 .tries summary{cursor:pointer;min-height:28px;overflow-wrap:anywhere}
 .tries details[open] summary{margin-bottom:12px}

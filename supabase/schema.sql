@@ -501,6 +501,9 @@ begin
     'letter', (select answers->>'text' from public.attempt_sections
                 where attempt_id = p_attempt and section = 'escrita'),
     'transcripts', private.transcripts(a.test_id),
+    -- Питання й ключ лише для частин, які перевіряє сервер. Для розбору на сторінці результату.
+    'keys', k,
+    'content', (select jsonb_object_agg(p.key, p.value) from public.tests t, jsonb_each(t.content->'sections') p where t.id = a.test_id and k ? p.key),
     'marks', (select jsonb_object_agg(sec.key, (
         select jsonb_object_agg(q.key, jsonb_build_object(
           'answer', s.answers->>q.key, 'ok', coalesce(s.answers->>q.key = q.value, false)))
