@@ -332,7 +332,7 @@ async function open(id, s, fresh) {
   if (fresh) stats('test_part_start', { part: s });
   const offset = Date.parse(d.now) - Date.now(), end = Date.parse(d.deadline);
   const left = () => (end - Date.now() - offset) / 1000;
-  const S = { id, s, left, test: d.test, c: d.content, answers: d.answers, plays: d.plays, busy: false, stop: [] };
+  const S = { id, s, left, test: d.test, c: d.content, answers: d.answers, plays: d.plays, now: null, stop: [] };
   let dirty = false, timer = null, closed = false, sending = null;
   // Копія на пристрої є лише тоді, коли сервер цих відповідей не отримав.
   const left0 = !rehearsing && spare.read(id, s), held = s === 'oral' ? await voice.read(id) : null;
@@ -610,29 +610,30 @@ function underlineButton(S) {
 }
 
 // Запис слухають раз або двічі, без паузи й перемотування. Лічильник веде сервер.
+// Грає лише один: новий запис зупиняє попередній. S.now це програвач, який зараз грає.
 function player(S, track) {
   const most = S.c.plays || 2;
   let n = S.plays[track] || 0, ready = false;
-  const audio = new Audio();
+  const audio = new Audio(), me = { stop() { audio.pause(); audio.currentTime = 0; } };
   const info = h('span', { lang: LANG }), bar = h('div.meter', h('i')), btn = h('button.btn.small', { type: 'button', lang: LANG, disabled: true });
-  const draw = () => { btn.textContent = n ? T('Posłuchaj drugi raz') : T('Posłuchaj'); btn.disabled = !ready || n >= most || S.busy; info.textContent = !ready && n < most ? T('Wczytuję nagranie…') : n >= most ? (most === 1 ? T('Nagranie odtworzone') : T('Oba odsłuchania wykorzystane')) : T('Pozostałe odsłuchania: ') + (most - n) + T('. Przerwane też się liczy'); };
+  const draw = () => { btn.textContent = n && most > 1 ? T('Posłuchaj drugi raz') : T('Posłuchaj'); btn.disabled = !ready || n >= most || S.now === me; info.textContent = S.now === me ? T('Trwa odtwarzanie') : !ready && n < most ? T('Wczytuję nagranie…') : n >= most ? (most === 1 ? T('Nagranie odtworzone') : T('Oba odsłuchania wykorzystane')) : S.now ? T('Zatrzyma nagranie, którego teraz słuchasz. Przerwane liczy się jako wysłuchane.') : T('Pozostałe odsłuchania: ') + (most - n) + T('. Przerwane też się liczy'); };
   (S.players = S.players || []).push(draw);
-  const free = () => { S.busy = false; S.players.forEach(f => f()); };
-  const halt = msg => { audio.pause(); audio.currentTime = 0; free(); if (msg) info.textContent = msg; };
+  const free = () => { if (S.now === me) S.now = null; S.players.forEach(f => f()); };
+  const halt = msg => { me.stop(); free(); if (msg) info.textContent = msg; };
   const load = async () => {
     const { data, error } = await sb.storage.from('audio').download(testOf(S) + '/' + track);
     if (error) { info.textContent = T('Nagranie się nie wczytało.'); btn.textContent = T('Wczytaj ponownie'); btn.disabled = false; btn.onclick = () => { btn.onclick = play; load(); }; return; }
     audio.src = URL.createObjectURL(data); ready = true; draw();
   };
   const play = async () => {
-    S.busy = true; S.players.forEach(f => f());
-    info.textContent = T('Trwa odtwarzanie');
+    if (S.now) S.now.stop();
+    S.now = me; S.players.forEach(f => f());
     try {
       // play() має йти просто з натискання, інакше Safari його блокує; лічильник перевіряємо паралельно.
-      const [, ok] = await Promise.all([audio.play(), rpc('register_play', { p_attempt: S.id, p_section: S.s, p_track: track })]);
-      n = ok ? n + 1 : most; S.plays[track] = n;
+      const counted = rpc('register_play', { p_attempt: S.id, p_section: S.s, p_track: track }).then(ok => { n = ok ? n + 1 : most; S.plays[track] = n; if (S.now !== me) draw(); return ok; });
+      const [, ok] = await Promise.all([audio.play(), counted]);
       if (!ok) halt();
-    } catch (e) { halt(isRefusal(e) ? oops(e) : T('Nie udało się odtworzyć. Spróbuj ponownie.')); }
+    } catch (e) { if (S.now === me) halt(isRefusal(e) ? oops(e) : T('Nie udało się odtworzyć. Spróbuj ponownie.')); }
   };
   btn.onclick = play;
   audio.onended = free;
